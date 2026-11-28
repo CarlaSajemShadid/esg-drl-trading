@@ -10,10 +10,18 @@ figures in figures_v5_lncs/ (Times, black/grey, hatching, no titles, 4.8 in wide
   cumulative_reward_MARL_eval_panels.pdf
                                  Fig. 5  MARL cumulative reward, two panels with
                                          end-of-line ticker labels (mean of seeds 42-44)
+  oil_cumulative_reward_v2.pdf   Fig. 6  ESG DQN vs random forest, five oil/refining
+                                         panels, shared y label, legend on top
+  sector_esg_vs_invest_v2.pdf    Fig. 8  ESG score vs investment rate, labels placed
+                                         so none overlap or are clipped
+
+Each figure is drawn at the size it is printed in the paper (4.8 in wide), so
+the font sizes set here are the printed sizes (all >= 7 pt).
 
 Reads outputs_v5/ only.  Run from the project root:
-    python src/make_lncs_paper_figures.py            # all figures
-    python src/make_lncs_paper_figures.py fig5       # only Fig. 5
+    python src/make_lncs_paper_figures.py              # all figures
+    python src/make_lncs_paper_figures.py fig5 fig6    # only the named ones
+                                       (names: fig1 fig5 fig6 fig8 fig9 figA1)
 """
 
 import sys
@@ -72,24 +80,28 @@ def _clean(ax):
 # Fig. 1  architecture
 # ---------------------------------------------------------------------------
 def architecture():
-    W, H = 4.8, 2.35
+    # Drawn at printed size (4.8 in = LNCS text width); all text >= 7 pt.
+    W, H = 4.8, 2.6
     fig = plt.figure(figsize=(W, H))
     ax = fig.add_axes([0, 0, 1, 1])
     ax.set_xlim(0, W); ax.set_ylim(0, H); ax.axis("off")
 
-    bw, bh = 1.46, 0.62
+    bw, bh = 1.50, 0.74
     xs = [0.80, 2.40, 4.00]           # column centres
-    y_top, y_bot, y_bar = 1.93, 0.98, 0.25
+    y_top, y_bot, y_bar = 2.17, 1.15, 0.24
+    boxes = []                        # (patch, [texts]) to check that text fits
 
     def box(cx, cy, title, lines, lw=0.6, fc="white"):
-        ax.add_patch(FancyBboxPatch((cx - bw / 2, cy - bh / 2), bw, bh,
-                     boxstyle="round,pad=0,rounding_size=0.05",
-                     fc=fc, ec="black", lw=lw, zorder=2))
+        patch = FancyBboxPatch((cx - bw / 2, cy - bh / 2), bw, bh,
+                               boxstyle="round,pad=0,rounding_size=0.05",
+                               fc=fc, ec="black", lw=lw, zorder=2)
+        ax.add_patch(patch)
         x0 = cx - bw / 2 + 0.07
-        ax.text(x0, cy + bh / 2 - 0.10, title, ha="left", va="top",
-                fontsize=7.2, fontweight="bold", zorder=3)
-        ax.text(x0, cy + bh / 2 - 0.25, "\n".join(lines), ha="left", va="top",
-                fontsize=6.3, linespacing=1.25, zorder=3)
+        t1 = ax.text(x0, cy + bh / 2 - 0.09, title, ha="left", va="top",
+                     fontsize=8, fontweight="bold", zorder=3)
+        t2 = ax.text(x0, cy + bh / 2 - 0.27, "\n".join(lines), ha="left", va="top",
+                     fontsize=7.2, linespacing=1.25, zorder=3)
+        boxes.append((patch, [t1, t2]))
 
     def arrow(p, q, **kw):
         ax.annotate("", xy=q, xytext=p,
@@ -133,21 +145,31 @@ def architecture():
     # environment <-> DQN agents
     arrow((xs[2] - 0.22, y_top - bh / 2), (xs[2] - 0.22, y_bot + bh / 2))
     arrow((xs[2] + 0.22, y_bot + bh / 2), (xs[2] + 0.22, y_top - bh / 2))
-    ax.text(xs[2] - 0.27, ym, "state, reward", ha="right", va="center", fontsize=6.5)
-    ax.text(xs[2] + 0.27, ym, "action", ha="left", va="center", fontsize=6.5)
+    ax.text(xs[2] - 0.27, ym, "state, reward", ha="right", va="center", fontsize=7.5)
+    ax.text(xs[2] + 0.27, ym, "action", ha="left", va="center", fontsize=7.5)
     # bottom row into evaluation
     arrow((xs[0] + bw / 2, y_bot), (xs[1] - bw / 2, y_bot))
     arrow((xs[2] - bw / 2, y_bot), (xs[1] + bw / 2, y_bot))
 
     # split bar
     bar_w = xs[2] + bw / 2 - (xs[0] - bw / 2)
-    ax.add_patch(FancyBboxPatch((xs[0] - bw / 2, y_bar - 0.13), bar_w, 0.26,
+    ax.add_patch(FancyBboxPatch((xs[0] - bw / 2, y_bar - 0.14), bar_w, 0.28,
                  boxstyle="round,pad=0,rounding_size=0.04",
                  fc="0.88", ec="black", lw=0.6))
     ax.text(W / 2, y_bar,
             r"Train through 2022  $\cdot$  Validate 2023 (choose $\lambda$)  $\cdot$  Test 2024 (251 days)",
-            ha="center", va="center", fontsize=7)
-    save(fig, "architecture")
+            ha="center", va="center", fontsize=8)
+
+    # every text block must sit inside its box
+    fig.canvas.draw()
+    r = fig.canvas.get_renderer()
+    for patch, texts in boxes:
+        pb = patch.get_window_extent(r)
+        for t in texts:
+            tb = t.get_window_extent(r)
+            if tb.x1 > pb.x1 - 2 or tb.y0 < pb.y0 + 2:
+                raise RuntimeError(f"text does not fit its box: {t.get_text()[:30]!r}")
+    _save_fixed(fig, "architecture")
 
 
 # ---------------------------------------------------------------------------
@@ -188,7 +210,12 @@ def baselines_aapl():
 # Fig. A1  27 single-agent training curves
 # ---------------------------------------------------------------------------
 def training_grid():
-    fig, axes = plt.subplots(len(TICKERS), len(SEEDS), figsize=(4.8, 7.6), sharex=True)
+    # Drawn at its printed size (full text width, most of a page), so these
+    # font sizes are the printed sizes. Each row (one stock) shares a y axis,
+    # so tick numbers appear only in the left column, and titles are centred
+    # so they cannot run into the y tick numbers.
+    fig, axes = plt.subplots(len(TICKERS), len(SEEDS), figsize=(4.8, 5.95),
+                             sharex=True, sharey="row")
     for i, t in enumerate(TICKERS):
         for j, seed in enumerate(SEEDS):
             ax = axes[i, j]
@@ -196,20 +223,21 @@ def training_grid():
             ma = h["reward"].rolling(20).mean()
             ax.plot(h["episode"], h["reward"], color="0.6", lw=0.5)
             ax.plot(h["episode"], ma, color="black", lw=1.0)
-            ax.set_title(f"{t}, seed {seed}", loc="left", fontsize=6.5, pad=1.5)
-            ax.tick_params(labelsize=6, length=2, pad=1)
+            ax.set_title(f"{t}, seed {seed}", loc="center", fontsize=8, pad=2.5)
+            ax.tick_params(labelsize=7.5, length=2, pad=1.5)
             ax.yaxis.set_major_locator(matplotlib.ticker.MaxNLocator(3))
             ax.set_xlim(0, 101)
+            ax.set_xticks([0, 50, 100])
             _clean(ax)
             if i == len(TICKERS) - 1:
-                ax.set_xlabel("Training episode", fontsize=7.5)
-    fig.supylabel("Total episode reward", fontsize=8, x=0.01)
+                ax.set_xlabel("Training episode", fontsize=8.5)
+    fig.supylabel("Total episode reward", fontsize=9, x=0.01)
     h1, = axes[0, 0].plot([], [], color="0.6", lw=0.5, label="Episode reward")
     h2, = axes[0, 0].plot([], [], color="black", lw=1.0, label="20-episode moving average")
-    fig.legend(handles=[h1, h2], loc="upper center", ncol=2, fontsize=7,
-               bbox_to_anchor=(0.5, 1.005))
-    fig.tight_layout(rect=(0.02, 0, 1, 0.98), h_pad=0.4, w_pad=0.6)
-    save(fig, "training_curves_grid")
+    fig.legend(handles=[h1, h2], loc="upper center", ncol=2, fontsize=8,
+               bbox_to_anchor=(0.5, 1.0), frameon=False)
+    fig.tight_layout(rect=(0.02, 0, 1, 0.965), h_pad=0.5, w_pad=0.9)
+    _save_fixed(fig, "training_curves_grid")
 
 
 # ---------------------------------------------------------------------------
@@ -306,11 +334,221 @@ def marl_cumulative_panels():
         print(f"  {t}: final {curves[t][-1]:+.3f}")
 
 
+# ---------------------------------------------------------------------------
+# Fig. 6  ESG DQN vs random forest on oil and refining stocks
+# ---------------------------------------------------------------------------
+def oil_dqn_vs_rf():
+    # oil_histories.csv: per-day reward of the random forest and of the ESG DQN
+    # (DQN reward = mean over seeds 42-44, written by compare_oil.py)
+    h = pd.read_csv(os.path.join(OUT, "oil_histories.csv"))
+    oil = ["XOM", "CVX", "COP", "MPC", "VLO"]
+
+    fig, axes = plt.subplots(len(oil), 1, figsize=(4.8, 5.6), sharex=True)
+    for ax, t in zip(axes, oil):
+        sub = h[h["ticker"] == t]
+        rf = sub[sub["model"] == "Random Forest"]["reward"].cumsum().values
+        dq = sub[sub["model"] == "ESG DQN"]["reward"].cumsum().values
+        ax.plot(rf, color="black", ls="-", lw=1.1, label="Random forest")
+        ax.plot(dq, color="black", ls="--", lw=1.1, label="ESG DQN")
+        ax.axhline(0, color="black", lw=0.4, ls=":")
+        # ticker as a title above the panel, so it never sits on a line
+        ax.set_title(t, loc="left", fontsize=9, pad=2)
+        ax.tick_params(labelsize=8)
+        ax.yaxis.set_major_locator(matplotlib.ticker.MaxNLocator(4))
+        ax.set_xlim(0, len(rf) - 1)
+        _clean(ax)
+    axes[-1].set_xlabel("Test Day", fontsize=9)
+    fig.supylabel("Cumulative ESG-Adjusted Reward", fontsize=9, x=0.015)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", ncol=2, fontsize=8,
+               bbox_to_anchor=(0.55, 0.995), frameon=False)
+    fig.tight_layout(rect=(0.03, 0, 1, 0.955), h_pad=0.6)
+    _save_fixed(fig, "oil_cumulative_reward_v2")
+
+
+# ---------------------------------------------------------------------------
+# Fig. 8  ESG score vs investment rate
+# ---------------------------------------------------------------------------
+def _place_labels(ax, fig, points, texts, fontsize=8, blocked=()):
+    """Greedy label placement in display space: try offsets around each point,
+    keep the first spot that overlaps no marker, no placed label, no blocked
+    box (e.g. the legend), and stays inside the axes. Far placements get a
+    short leader line."""
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    to_disp = ax.transData.transform
+    ax_box = ax.get_window_extent(renderer)
+    pts_disp = [to_disp(p) for p in points]
+    marker_r = 4.5 * fig.dpi / 72                      # marker half-size, px
+    placed = [tuple(b) for b in blocked]
+    near = [(6, 0), (-6, 0), (0, 7), (0, -7), (6, 6), (-6, 6), (6, -6), (-6, -6)]
+    far = [(dx * k, dy * k) for k in (2, 3, 4) for dx, dy in
+           [(8, 0), (-8, 0), (0, 8), (0, -8), (8, 8), (-8, 8), (8, -8), (-8, -8)]]
+    for (x, y), txt, pd_ in zip(points, texts, pts_disp):
+        t = ax.text(x, y, txt, fontsize=fontsize)
+        w = t.get_window_extent(renderer).width
+        hgt = t.get_window_extent(renderer).height
+        t.remove()
+        chosen = None
+        for dx_pt, dy_pt in near + far:
+            dx, dy = dx_pt * fig.dpi / 72, dy_pt * fig.dpi / 72
+            ha = "left" if dx > 0 else ("right" if dx < 0 else "center")
+            va = "bottom" if dy > 0 else ("top" if dy < 0 else "center")
+            x0 = pd_[0] + dx - (0 if ha == "left" else w if ha == "right" else w / 2)
+            y0 = pd_[1] + dy - (0 if va == "bottom" else hgt if va == "top" else hgt / 2)
+            box = (x0, y0, x0 + w, y0 + hgt)
+            inside = (box[0] >= ax_box.x0 and box[2] <= ax_box.x1 and
+                      box[1] >= ax_box.y0 and box[3] <= ax_box.y1)
+            hits_label = any(not (box[2] < b[0] or box[0] > b[2] or box[3] < b[1] or box[1] > b[3])
+                             for b in placed)
+            hits_marker = any(not (box[2] < px - marker_r or box[0] > px + marker_r or
+                                   box[3] < py - marker_r or box[1] > py + marker_r)
+                              for px, py in pts_disp)
+            if inside and not hits_label and not hits_marker:
+                chosen = (dx_pt, dy_pt, ha, va, box)
+                break
+        if chosen is None:
+            raise RuntimeError(f"no free spot for label {txt}")
+        dx_pt, dy_pt, ha, va, box = chosen
+        placed.append(box)
+        ax.annotate(txt, (x, y), xytext=(dx_pt, dy_pt), textcoords="offset points",
+                    ha=ha, va=va, fontsize=fontsize,
+                    arrowprops=(dict(arrowstyle="-", lw=0.5, color="0.35", shrinkA=0, shrinkB=3)
+                                if abs(dx_pt) > 8 or abs(dy_pt) > 8 else None))
+
+
+def esg_vs_invest():
+    m = pd.read_csv(os.path.join(OUT, "oil_comparison_metrics.csv"))
+    dqn = m[m["model"] == "ESG DQN"]
+    rf = m[m["model"] == "Random Forest"]
+
+    fig, ax = plt.subplots(figsize=(4.8, 3.1))
+    ax.scatter(dqn["avg_esg"], dqn["invest_rate"], s=36, marker="o", color="black",
+               label="ESG DQN", zorder=3)
+    ax.scatter(rf["avg_esg"], rf["invest_rate"], s=36, marker="s", facecolor="white",
+               edgecolor="black", linewidth=0.9, label="Random forest", zorder=3)
+    ax.set_xlim(0.30, 0.92)
+    ax.set_ylim(0.0, 0.95)
+    ax.set_xlabel("Mean ESG Score (Test Period)", fontsize=9)
+    ax.set_ylabel("Investment Rate", fontsize=9)
+    ax.tick_params(labelsize=8)
+    ax.legend(loc="upper center", fontsize=8, frameon=False, ncol=2, bbox_to_anchor=(0.62, 1.0))
+    _clean(ax)
+    fig.tight_layout()
+    pts = list(zip(dqn["avg_esg"], dqn["invest_rate"])) + list(zip(rf["avg_esg"], rf["invest_rate"]))
+    names = list(dqn["ticker"]) + list(rf["ticker"])
+    fig.canvas.draw()                                 # reserve the legend area
+    leg = ax.get_legend().get_window_extent(fig.canvas.get_renderer())
+    _place_labels(ax, fig, pts, names, blocked=[(leg.x0, leg.y0, leg.x1, leg.y1)])
+    _save_fixed(fig, "sector_esg_vs_invest_v2")
+
+
+def check_text(fig, name):
+    """Report the smallest font and any overlapping pair of visible text items
+    (titles, tick labels, axis labels, legend entries, annotations), and any
+    text that falls outside the figure."""
+    fig.canvas.draw()
+    r = fig.canvas.get_renderer()
+    # matplotlib keeps Text objects for ticks outside the visible range but
+    # does not draw them; leave those out
+    hidden = set()
+    for ax in fig.axes:
+        for axis in (ax.xaxis, ax.yaxis):
+            lo, hi = sorted(axis.get_view_interval())
+            eps = 1e-9 * max(1.0, abs(hi - lo))
+            for tick in axis.get_major_ticks() + axis.get_minor_ticks():
+                if not (lo - eps <= tick.get_loc() <= hi + eps):
+                    hidden.update({id(tick.label1), id(tick.label2)})
+    items = []
+    for t in fig.findobj(matplotlib.text.Text):
+        if id(t) in hidden or not t.get_visible() or not t.get_text().strip():
+            continue
+        bb = t.get_window_extent(r)
+        if bb.width < 1 or bb.height < 1:
+            continue
+        items.append((t.get_text(), t.get_fontsize(), bb))
+    fig_bb = fig.bbox
+    overlaps = [(a[0], b[0]) for i, a in enumerate(items) for b in items[i + 1:]
+                if a[2].overlaps(b[2])
+                and min(a[2].x1, b[2].x1) - max(a[2].x0, b[2].x0) > 0.5
+                and min(a[2].y1, b[2].y1) - max(a[2].y0, b[2].y0) > 0.5]
+    outside = [s for s, _, bb in items if bb.x0 < fig_bb.x0 - 0.5 or bb.x1 > fig_bb.x1 + 0.5
+               or bb.y0 < fig_bb.y0 - 0.5 or bb.y1 > fig_bb.y1 + 0.5]
+    print(f"  [{name}] {len(items)} text items, smallest {min(s for _, s, _ in items):.1f} pt, "
+          f"overlapping pairs: {overlaps or 'none'}, outside figure: {outside or 'none'}")
+
+
+def _save_fixed(fig, name):
+    """Save without bbox cropping, so the PDF is exactly the drawn size."""
+    check_text(fig, name)
+    stem = os.path.join(FIG, name)
+    fig.savefig(stem + ".pdf")
+    if PREVIEW_DIR:
+        fig.savefig(os.path.join(PREVIEW_DIR, name + ".png"), dpi=200)
+    plt.close(fig)
+    print("saved", stem + ".pdf")
+
+
+# ---------------------------------------------------------------------------
+# Fig. 4  single-agent cumulative reward, 3x3 grid (mean of seeds 42-44)
+# ---------------------------------------------------------------------------
+def single_cum_grid():
+    order = ["AAPL", "COP", "CVX", "JPM", "MPC", "MSFT", "NVDA", "VLO", "XOM"]  # as before
+    fig, axes = plt.subplots(3, 3, figsize=(4.8, 5.0), sharex=True)
+    for idx, (ax, t, letter) in enumerate(zip(axes.flat, order, "abcdefghi")):
+        cums = [pd.read_csv(os.path.join(OUT, f"single_eval_{t}_seed{s}.csv"))["reward"].cumsum().values
+                for s in SEEDS]
+        cum = np.mean(cums, axis=0)
+        ax.plot(cum, color="black", lw=0.9)
+        ax.axhline(0, color="black", lw=0.4, ls="--")
+        ax.set_title(f"({letter}) {t}", loc="left", fontsize=8.5, pad=3)
+        ax.tick_params(labelsize=7.5, length=2, pad=1.5)
+        ax.yaxis.set_major_locator(matplotlib.ticker.MaxNLocator(4))
+        ax.set_xlim(0, len(cum) - 1)
+        ax.set_xticks([0, 100, 200])
+        if idx >= 6:
+            ax.set_xlabel("Test Day", fontsize=8.5)
+        _clean(ax)
+    fig.supylabel("Cumulative ESG-Adjusted Reward", fontsize=9, x=0.01)
+    fig.tight_layout(rect=(0.03, 0, 1, 1), h_pad=0.8, w_pad=0.8)
+    _save_fixed(fig, "cumulative_reward_grid_eval_v2")
+
+
+# ---------------------------------------------------------------------------
+# Fig. 7  investment rate by sector, random forest vs ESG DQN
+# ---------------------------------------------------------------------------
+def sector_invest():
+    m = pd.read_csv(os.path.join(OUT, "oil_comparison_metrics.csv"))
+    piv = m.pivot_table(index=["sector", "ticker"], columns="model", values="invest_rate")
+    fig, axes = plt.subplots(1, 2, figsize=(4.8, 2.6), sharey=True,
+                             gridspec_kw={"width_ratios": [5, 3]})
+    styles = [("Random Forest", "Random forest", dict(facecolor="0.60", edgecolor="black")),
+              ("ESG DQN", "ESG DQN", dict(facecolor="white", edgecolor="black", hatch="////"))]
+    w = 0.36
+    for ax, sector, xlabel in [(axes[0], "Oil", "Oil and refining"),
+                               (axes[1], "Tech", "Technology")]:
+        p = piv.loc[sector]
+        x = np.arange(len(p))
+        for i, (col, lab, st) in enumerate(styles):
+            ax.bar(x + (i - 0.5) * w, p[col], w, label=lab, linewidth=0.6, **st)
+        ax.set_xticks(x)
+        ax.set_xticklabels(p.index)
+        ax.set_xlabel(xlabel, fontsize=9)
+        ax.set_ylim(0, 1)
+        ax.tick_params(labelsize=8)
+        _clean(ax)
+    axes[0].set_ylabel("Investment Rate", fontsize=9)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", ncol=2, fontsize=8, frameon=False,
+               bbox_to_anchor=(0.55, 1.0))
+    fig.tight_layout(rect=(0, 0, 1, 0.92), w_pad=1.2)
+    _save_fixed(fig, "sector_invest_rate_v2")
+
+
+FIGURES = {"fig1": architecture, "fig4": single_cum_grid, "fig5": marl_cumulative_panels,
+           "fig6": oil_dqn_vs_rf, "fig7": sector_invest, "fig8": esg_vs_invest,
+           "fig9": baselines_aapl, "figA1": training_grid}
+
 if __name__ == "__main__":
-    if sys.argv[1:] == ["fig5"]:
-        marl_cumulative_panels()
-    else:
-        architecture()
-        baselines_aapl()
-        training_grid()
-        marl_cumulative_panels()
+    for name in (sys.argv[1:] or FIGURES):
+        FIGURES[name]()
