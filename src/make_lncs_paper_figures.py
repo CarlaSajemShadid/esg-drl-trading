@@ -7,10 +7,16 @@ figures in figures_v5_lncs/ (Times, black/grey, hatching, no titles, 4.8 in wide
   summary_sharpe_invest_bar.pdf  Fig. 9  baselines on AAPL (PDF of the existing PNG,
                                          error bars = SD over seeds 42-44)
   training_curves_grid.pdf       Fig. A1 all 27 single-agent training curves
+  cumulative_reward_MARL_eval_panels.pdf
+                                 Fig. 5  MARL cumulative reward, two panels with
+                                         end-of-line ticker labels (mean of seeds 42-44)
 
 Reads outputs_v5/ only.  Run from the project root:
-    python src/make_lncs_paper_figures.py
+    python src/make_lncs_paper_figures.py            # all figures
+    python src/make_lncs_paper_figures.py fig5       # only Fig. 5
 """
+
+import sys
 
 import os
 import matplotlib
@@ -206,7 +212,105 @@ def training_grid():
     save(fig, "training_curves_grid")
 
 
+# ---------------------------------------------------------------------------
+# Fig. 5  MARL cumulative reward, two panels, direct labels
+# ---------------------------------------------------------------------------
+def _spread_labels(ys, gap):
+    """Return label positions in the same order as ys, nudged so that no two
+    are closer than `gap`, staying centred on the original values."""
+    order = np.argsort(ys)
+    y = np.array(ys, dtype=float)[order]
+
+    # Merge crowded neighbours into clusters; each cluster is stacked `gap`
+    # apart and centred on the mean of its line ends. A label with enough room
+    # stays exactly at its line end.
+    def start(cl):
+        return y[cl].mean() - gap * (len(cl) - 1) / 2
+
+    clusters = [[k] for k in range(len(y))]
+    changed = True
+    while changed:
+        changed = False
+        merged = [clusters[0]]
+        for cl in clusters[1:]:
+            prev = merged[-1]
+            if start(cl) < start(prev) + gap * len(prev):   # overlaps the one below
+                merged[-1] = prev + cl
+                changed = True
+            else:
+                merged.append(cl)
+        clusters = merged
+
+    pos = np.empty_like(y)
+    for cl in clusters:
+        for i, k in enumerate(cl):
+            pos[k] = y[k] if len(cl) == 1 else start(cl) + gap * i
+    out = np.empty_like(pos)
+    out[order] = pos
+    return out
+
+
+def marl_cumulative_panels():
+    groups = [("(a) Technology and finance", ["AAPL", "MSFT", "NVDA", "JPM"]),
+              ("(b) Oil and refining",       ["XOM", "CVX", "COP", "MPC", "VLO"])]
+    # black/grey + line style, so every line is distinct in grayscale
+    styles = [dict(color="black", ls="-",  lw=1.1),
+              dict(color="black", ls="--", lw=1.1),
+              dict(color="0.55",  ls="-",  lw=1.3),
+              dict(color="black", ls=":",  lw=1.3),
+              dict(color="0.55",  ls="--", lw=1.3)]
+
+    curves = {}
+    for t in TICKERS:
+        cums = [pd.read_csv(os.path.join(OUT, f"marl_eval_{t}_seed{s}.csv"))["reward"].cumsum().values
+                for s in SEEDS]
+        curves[t] = np.mean(cums, axis=0)            # same as the original Fig. 5
+
+    fig, axes = plt.subplots(1, 2, figsize=(4.8, 2.7), sharey=True)
+    lo = min(c.min() for c in curves.values())
+    hi = max(c.max() for c in curves.values())
+    pad = 0.06 * (hi - lo)
+    for ax in axes:
+        ax.set_ylim(lo - pad, hi + pad)
+    fig.subplots_adjust(left=0.13, right=0.90, bottom=0.25, top=0.97, wspace=0.42)
+
+    # minimum label spacing in data units: 8 pt text plus a little air
+    ax_h_pt = axes[0].get_position().height * fig.get_figheight() * 72
+    gap = 9.0 / ax_h_pt * (hi - lo + 2 * pad)
+
+    for ax, (title, tickers) in zip(axes, groups):
+        ends = []
+        for t, st in zip(tickers, styles):
+            c = curves[t]
+            ax.plot(np.arange(len(c)), c, **st)
+            ends.append(c[-1])
+        x_end = len(curves[tickers[0]]) - 1
+        for t, y_lab, y_end in zip(tickers, _spread_labels(ends, gap), ends):
+            ax.text(x_end + 6, y_lab, t, fontsize=8, va="center", ha="left", clip_on=False)
+            if abs(y_lab - y_end) > 1e-9:            # short leader when nudged
+                ax.plot([x_end + 1, x_end + 5], [y_end, y_lab], color="0.4", lw=0.5, clip_on=False)
+        ax.axhline(0, color="black", lw=0.5, ls="--")
+        ax.set_xlim(0, x_end)
+        ax.set_xticks([0, 50, 100, 150, 200, 250])
+        ax.set_xlabel("Test Day")
+        ax.text(0.5, -0.25, title, transform=ax.transAxes, ha="center", va="top", fontsize=9)
+        _clean(ax)
+    axes[0].set_ylabel("Cumulative ESG-Adjusted Reward")
+    stem = os.path.join(FIG, "cumulative_reward_MARL_eval_panels")
+    fig.savefig(stem + ".pdf")                       # fixed layout: no bbox cropping
+    if PREVIEW_DIR:
+        fig.savefig(os.path.join(PREVIEW_DIR, "cumulative_reward_MARL_eval_panels.png"), dpi=200)
+    plt.close(fig)
+    print("saved", stem + ".pdf")
+    for t in TICKERS:
+        print(f"  {t}: final {curves[t][-1]:+.3f}")
+
+
 if __name__ == "__main__":
-    architecture()
-    baselines_aapl()
-    training_grid()
+    if sys.argv[1:] == ["fig5"]:
+        marl_cumulative_panels()
+    else:
+        architecture()
+        baselines_aapl()
+        training_grid()
+        marl_cumulative_panels()
