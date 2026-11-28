@@ -1,0 +1,791 @@
+\documentclass[runningheads]{llncs}
+
+\usepackage{iftex}
+\ifPDFTeX          % Overleaf default (pdfLaTeX)
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+\else              % XeLaTeX / LuaLaTeX
+  \usepackage{fontspec}
+\fi
+\usepackage{newunicodechar}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{makecell}
+\usepackage{placeins}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+% Unicode characters used in the text, typeset in math mode
+\newunicodechar{−}{\ensuremath{-}}       % minus sign
+\newunicodechar{λ}{\ensuremath{\lambda}}
+\newunicodechar{β}{\ensuremath{\beta}}
+\newunicodechar{σ}{\ensuremath{\sigma}}
+\newunicodechar{ε}{\ensuremath{\varepsilon}}
+\newunicodechar{γ}{\ensuremath{\gamma}}
+\newunicodechar{±}{\ensuremath{\pm}}
+\newunicodechar{×}{\ensuremath{\times}}
+\newunicodechar{→}{\ensuremath{\rightarrow}}
+\newunicodechar{∈}{\ensuremath{\in}}
+\newunicodechar{·}{\ensuremath{\cdot}}
+
+% let figures fill most of a page so Figs. 2-12 stay close to their captions
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.75}
+\setcounter{totalnumber}{4}
+
+% bold run-in heading, as in the source document
+\newcommand{\runin}[1]{\par\addvspace{\smallskipamount}\noindent\textbf{#1}\ }
+
+\begin{document}
+
+% fix the reference numbers to the order of the source document
+\nocite{garrido2023,acero2024,pippas2025,zhou2023,pricope2021,mnih2015}
+
+\title{ESG-Aware Deep Reinforcement Learning\\ for Equity Trading}
+\titlerunning{ESG-Aware Deep Reinforcement Learning for Equity Trading}
+\author{Carlie Seibert}
+\authorrunning{C. Seibert}
+\institute{Alabama A\&M University, Normal, AL, USA\\
+\email{carlie.seibert1234@gmail.com}}
+\maketitle
+
+\begin{abstract}
+We study how an ESG penalty in the reward of a Deep Q-Network (DQN) trading agent
+shapes its decisions, alone and in a multi-agent (MARL) setting with a penalty for
+crowding. Agents trade nine U.S.\ stocks in technology, finance, and oil and refining,
+trained on data before 2023, with 2023 used only to select λ and 2024 held out for testing.
+Each day an agent chooses to invest or stay out. On an invest day it earns the day's return
+minus λ × (1 − ESG) × σ, and in MARL also minus β × σ for each other agent investing that
+day. With λ = 0.05, the single-agent ESG DQN earns a portfolio reward of 0.214 (mean of 3
+seeds) and beats a random forest on all three technology stocks, while the random forest
+is equal or better on four of five oil stocks. MARL at β = 0.05 loses on every stock
+(portfolio −6.15), and 88\% of its penalties come from crowding. No agent beats buy-and-hold
+on any technology or finance stock in 2024, and their few wins come on falling oil and
+refining stocks, mostly by losing less. A β ablation shows the crowding penalty does not
+teach agents to spread out their trades. We also describe a look-ahead leak found in an
+earlier version of the pipeline and how it was fixed.
+
+\keywords{Deep reinforcement learning \and ESG investing \and Multi-agent reinforcement learning \and Algorithmic trading}
+\end{abstract}
+
+% ===========================================================================
+\section{Introduction}
+
+Investors increasingly want portfolios that earn competitive returns while favoring
+companies with strong environmental, social, and governance (ESG) records. Deep
+reinforcement learning (DRL) can learn trading policies directly from market data, and its
+reward can be shaped to include non-financial goals such as ESG \cite{garrido2023}, \cite{acero2024}.
+
+Two questions matter for using this in practice. First, how strongly can an ESG penalty
+weigh against profit before the agent stops trading altogether? Second, when several
+learning agents trade at the same time, does penalizing them for crowding into the same
+days change their behavior or their results?
+
+This paper studies both questions with Deep Q-Network (DQN) agents trading nine U.S.\
+stocks in technology, finance, and oil and refining, trained on daily data from 2020 to 2023
+and tested on held-out 2024 data. Our contributions are:
+\begin{enumerate}
+  \item An ESG-penalized reward for a DQN trading agent, with an ablation over the ESG
+        penalty weight λ.
+  \item A multi-agent (MARL) setting with a crowding penalty β, which models competition
+        between agents that invest on the same day, with an ablation over β.
+  \item A comparison against classical baselines and a DQN with no ESG penalty, showing
+        that the ESG DQN leads on AAPL and on technology stocks, but not on oil stocks.
+\end{enumerate}
+
+Section~2 reviews related work. Section~3 describes the data, environment, and models.
+Section~4 presents results, Section~5 discusses limitations, and Section~6 concludes.
+
+% ===========================================================================
+\section{Related Work}
+
+\runin{DRL for trading.}
+DQN combined Q-learning with deep neural networks and reached
+human-level play on Atari games \cite{mnih2015}. It has since been applied to trading, where an agent
+learns when to buy, hold, or sell from price data. Reviews of the field find strong results
+under idealized assumptions, but note that many studies remain proofs of concept tested
+in unrealistic settings \cite{pricope2021}, \cite{pippas2025}.
+
+\runin{ESG in DRL portfolios.}
+Garrido-Merchán et al.\ trained A2C and PPO agents on the Dow
+Jones Industrial Average in a market where returns were adjusted by ESG scores, and
+reported that the agent did better in the ESG-regulated market than in the standard one
+\cite{garrido2023}. Acero et al.\ added ESG states and objectives to DRL portfolio optimization and found it
+competitive with modified mean-variance methods \cite{acero2024}. Both works shape the reward or
+market with ESG, as this paper does. Neither studies how the strength of the ESG penalty
+changes whether the agent trades at all.
+
+\runin{Multi-agent RL in markets.}
+MARL has been used for trading, hedging, and portfolio
+management, including DQN-based and Double-Q agents trained in shared market
+simulations \cite{zhou2023}. This paper adds a simple crowding penalty to independent DQN agents
+and measures how it changes crowding and reward.
+
+% ===========================================================================
+\section{Methods}
+
+Each agent decides every trading day whether to hold a stock or stay out, and is rewarded
+for daily return minus an ESG penalty and, in the multi-agent case, a crowding penalty.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig01_architecture.pdf}
+  \caption{System architecture: data, features, trading environment, DQN agents, and evaluation}
+  \label{fig:architecture}
+\end{figure}
+
+The environment turns each day's state and action into an ESG-adjusted reward, the
+agents learn from it on the training years, and every model is scored on the 2024 test year.
+
+\runin{Data.}
+Daily prices for nine U.S.\ stocks come from Yahoo Finance. Data before 2023 is used
+for training, 2023 for validation (λ selection only), and 2024 (251 trading days) for testing.
+ESG scores are annual and were assigned by hand for this project, so this work is a proof
+of concept. Using ratings from established providers such as MSCI or Sustainalytics is an
+important direction for future work.
+
+\begin{center}
+\begin{tabular}{llc}
+\toprule
+Ticker & Sector & ESG score \\
+\midrule
+MSFT & Technology & 0.85 \\
+AAPL & Technology & 0.78 \\
+NVDA & Technology & 0.72 \\
+JPM  & Finance    & 0.69 \\
+CVX  & Oil        & 0.44 \\
+XOM  & Oil        & 0.41 \\
+COP  & Oil        & 0.40 \\
+MPC  & Refining   & 0.38 \\
+VLO  & Refining   & 0.36 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+ESG scores shown are for 2024, the test year. The 2023 validation scores are 0.02 to 0.04
+lower. A stock counts as ESG compliant at a score of 0.60 or higher, which no oil or refining
+stock reaches.
+
+\runin{Environment and reward.}
+On day $t$ the agent for stock $i$ chooses $a_t = 1$ (invest) or $a_t = 0$
+(stay out). Staying out earns 0. On an invest day the agent earns the day's return $R_t$ minus
+an ESG penalty, and in the multi-agent setting also minus a crowding penalty for each
+other agent that invests the same day ($n_t$). Both penalties are scaled by $\sigma_i$, the stock's
+daily return standard deviation on the training set:
+\begin{equation}
+  r_t = a_t\left(R_t - \lambda\,(1 - \mathrm{ESG}_i)\,\sigma_i - \beta\, n_t\,\sigma_i\right)
+\end{equation}
+The main runs use λ = 0.05, selected on the validation year, and β = 0.05.
+
+\runin{Models.}
+A single-agent DQN is trained separately for each stock. The MARL setting trains
+one independent DQN agent per stock in a shared environment with the crowding
+penalty. Agents are trained for 100 episodes with seeds 42, 43, and 44, and results are
+means over the three seeds. Baselines are logistic regression, random forest, a multilayer
+perceptron (MLP), and a DQN with no ESG penalty (λ = 0).
+
+\runin{Hyperparameters.}
+The single-agent DQN and every MARL agent use the same settings.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.34\textwidth}p{0.56\textwidth}}
+\toprule
+Parameter & Value \\
+\midrule
+Network & MLP, 6 → 128 → 64 → 2, ReLU \\
+Optimizer & Adam, learning rate $1 \times 10^{-3}$ \\
+Loss & Mean squared error, no gradient clipping \\
+Discount factor γ & 0.99 \\
+Replay buffer & 50,000 transitions, uniform sampling \\
+Batch size & 64 \\
+Update frequency & 1 gradient step per environment step, once the buffer holds at least 64 transitions \\
+Target network & Hard copy of the online weights every 100 gradient steps \\
+Exploration & ε-greedy, ε from 1.0 to 0.05, multiplied by 0.995 after each gradient step \\
+Training episodes & 100 (λ ablation: 50) \\
+Actions & 0 = stay out, 1 = invest \\
+State features (6) & Previous day's return, 20-day volatility, volume z-score, 5-day and 20-day momentum (all lagged one day), and the annual ESG score \\
+Feature scaling & Standard scaling fit on the training set \\
+ESG penalty weight λ & 0.05, selected on the 2023 validation year from \{0, 0.05, 0.1, 0.25, 0.5, 1, 2\} \\
+Crowding penalty weight β (MARL) & 0.05; ablation over \{0, 0.01, 0.05, 0.1\} \\
+Seeds & 42, 43, 44 \\
+Data split & Train through 2022, validation 2023 (λ selection only), test 2024 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Because ε decays after every gradient step rather than every episode, it reaches 0.05
+after about 600 updates, within the first episode (about 735 training days per stock). The
+remaining 99 episodes run at ε = 0.05, so almost all exploration happens in episode~1.
+
+\begin{algorithm}[!htbp]
+  \caption{ESG-penalized DQN training (single agent, one stock $i$)}
+  \label{alg:dqn}
+  \KwIn{training days $t = 1..T$, scaled states $s_t$, returns $R_t$,
+        $\mathrm{ESG}_i$, $\sigma_i$, $\lambda$, $\gamma$, episodes $E$}
+  \KwOut{trained Q-network $Q$}
+  initialize $Q$ with random weights $\theta$\;
+  $\hat{Q} \leftarrow$ copy of $Q$; \ $D \leftarrow$ empty replay buffer; \ $\varepsilon \leftarrow 1.0$; \ $k \leftarrow 0$\;
+  \For{$\mathit{episode} = 1$ \KwTo $E$}{
+    observe $s_1$\;
+    \For{$t = 1$ \KwTo $T$}{
+      \eIf{$\mathrm{random}() < \varepsilon$}{
+        $a_t \leftarrow$ random action in $\{0, 1\}$\;
+      }{
+        $a_t \leftarrow \arg\max_a Q(s_t, a)$\;
+      }
+      $r_t \leftarrow a_t \cdot \bigl(R_t - \lambda\,(1 - \mathrm{ESG}_i)\,\sigma_i\bigr)$\;
+      observe $s_{t+1}$; \ store $(s_t, a_t, r_t, s_{t+1})$ in $D$\;
+      \If{$|D| \geq 64$}{
+        sample batch $B$ of 64 transitions from $D$\;
+        \ForEach{$(s, a, r, s')$ in $B$}{
+          $y \leftarrow r + \gamma \max_{a'} \hat{Q}(s', a')$\;
+        }
+        $\theta \leftarrow \theta -$ Adam step on mean $\bigl(Q(s, a) - y\bigr)^2$\;
+        $k \leftarrow k + 1$; \ $\varepsilon \leftarrow \max(0.05,\ 0.995\,\varepsilon)$\;
+        \lIf{$k \bmod 100 = 0$}{$\hat{Q} \leftarrow$ copy of $Q$}
+      }
+    }
+  }
+  \KwRet{$Q$} \tcp*{evaluated greedily ($\varepsilon = 0$) on 2023 and 2024}
+\end{algorithm}
+
+\begin{algorithm}[!htbp]
+  \caption{MARL step on day $t$ (agents $j = 1..9$, run inside Algorithm~\ref{alg:dqn})}
+  \label{alg:marl}
+  \ForEach{agent $j$}{
+    choose $a_t^j$ by $\varepsilon$-greedy on its own state $s_t^j$\;
+  }
+  \ForEach{agent $j$}{
+    $n_t^j \leftarrow$ number of other agents with $a_t = 1$\;
+    $r_t^j \leftarrow a_t^j \cdot \bigl(R_t^j - \lambda\,(1 - \mathrm{ESG}_j)\,\sigma_j - \beta\, n_t^j\,\sigma_j\bigr)$\;
+    store $(s_t^j, a_t^j, r_t^j, s_{t+1}^j)$ in $D_j$ and update $Q_j$\;
+  }
+\end{algorithm}
+
+All agents choose their actions before the crowding count is made, so no agent sees the
+others' choices when it decides.
+
+\runin{Ablations.}
+λ ∈ \{0, 0.05, 0.1, 0.25, 0.5, 1, 2\} for the single-agent DQN on all nine stocks,
+evaluated on the 2023 validation year. β ∈ \{0, 0.01, 0.05, 0.1\} for MARL on all nine stocks
+with λ = 0.05, evaluated on the 2024 test year with seed 42 only.
+
+\runin{{\boldmath$\lambda$} selection.}
+λ was selected on the 2023 validation year, using the same dataset as all other
+runs. ESG scores are annual, so the 2023 validation scores are 0.02 to 0.04 lower than the
+2024 test scores; there is no data correction or mismatch. λ = 0.05 has the highest mean
+validation Sharpe-like ratio (0.062, next best 0.049 at λ = 0.25) and the highest cumulative
+return (0.349, next best 0.234 at λ = 0.50). The Sharpe-like ratio and cumulative return are
+computed only from the returns earned on invest days, so the ESG scores affect them
+only through the agent's learned decisions. Choosing λ by its 2024 performance would
+mean tuning on the test set, so the 2023 selection is the correct procedure. Limitation:
+the λ sweep used 1 seed and 50 episodes.
+
+\runin{Metrics.}
+Total reward on the test year; investment rate (share of days invested); average
+ESG score of invested days; and a Sharpe-like ratio, the mean daily return on invested days
+divided by its standard deviation. This ratio is not annualized and uses no risk-free rate,
+and it is undefined for a stock invested on fewer than two days. All models are also
+compared on cumulative return and maximum drawdown.
+
+\runin{Look-ahead leak and fix.}
+An earlier version of the pipeline let the agent see the day's
+return before deciding whether to invest, which made the earlier DQN results too good.
+The state now uses only information available before each decision, leak checks pass, and
+every experiment in this paper was rerun on the corrected pipeline. The corrected results
+differ substantially from the earlier ones, and they are reported as they came out.
+
+\runin{Other corrections to earlier versions.}
+Checking the pipeline also turned up these
+problems, each fixed before the final runs:
+\begin{itemize}
+  \item \textbf{Results that did not reproduce.} The AAPL results in two tables of an earlier draft did
+        not match, although they came from the same experiment, and a rerun gave different
+        numbers again. All experiments now use fixed seeds (42, 43, 44), and every table is
+        checked against the saved result files.
+  \item \textbf{Settings out of sync between scripts.} Two models were trained for different
+        numbers of episodes, and some numbers differed between scripts. All models now
+        share one configuration file.
+  \item \textbf{Mislabeled bar chart.} The per-stock single-agent vs MARL bar chart matched stocks
+        to the wrong values. It was regenerated from the result files and checked against the
+        tables.
+  \item \textbf{Exploration schedule.} ε decays after every gradient step rather than every episode,
+        so exploration ends within the first episode. This is how all reported runs were trained,
+        and it is listed as a limitation in Section~5.
+\end{itemize}
+
+\runin{Use of AI tools.}
+Claude Code (Anthropic) was used to help develop and debug the
+software for the data pipeline, the DQN and MARL models, and the evaluation scripts.
+Claude (Anthropic) was used to help draft and revise the text, tables, and the
+architecture figure. The author reviewed all code, checked every reported number
+against the saved result files, and takes full responsibility for the content of this paper.
+
+% ===========================================================================
+\section{Results}
+
+Four experiments test the framework. The single-agent vs MARL comparison measures
+what a shared market with a crowding penalty does to reward. The sector comparison
+checks how the ESG penalty changes behavior on oil and refining stocks against a random
+forest. The baseline comparison on AAPL tests whether the ESG DQN beats classical
+models and a DQN without the penalty. The λ and β ablations show how each penalty
+weight changes the results. All results are on the 2024 test year and are means of 3 seeds,
+unless stated otherwise.
+
+\runin{Single-agent vs MARL.}
+The single-agent DQN beats MARL on total reward on all nine
+stocks (mean of 3 seeds) and on the portfolio total for every seed, with a portfolio reward
+of 0.214 ± 0.245 against −6.154 ± 1.783 (sum of 9 stocks, mean ± SD over seeds).
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+Ticker & \makecell{Reward,\\single} & \makecell{Reward,\\MARL} & \makecell{Invest rate,\\single} & \makecell{Invest rate,\\MARL} & \makecell{Cum. return,\\single} & \makecell{Cum. return,\\MARL} \\
+\midrule
+AAPL & 0.212  & −0.229 & 0.57 & 0.26 & 0.270  & 0.104 \\
+MSFT & 0.023  & −0.633 & 0.54 & 0.65 & 0.038  & 0.078 \\
+NVDA & 0.625  & −0.275 & 0.59 & 0.21 & 0.898  & 0.144 \\
+JPM  & 0.169  & −0.358 & 0.69 & 0.53 & 0.255  & 0.354 \\
+XOM  & −0.060 & −0.338 & 0.66 & 0.32 & 0.055  & 0.066 \\
+CVX  & −0.169 & −0.779 & 0.49 & 0.60 & −0.081 & 0.024 \\
+COP  & −0.180 & −0.744 & 0.57 & 0.36 & −0.046 & −0.007 \\
+MPC  & −0.195 & −1.810 & 0.61 & 0.98 & −0.052 & −0.062 \\
+VLO  & −0.212 & −0.987 & 0.29 & 0.54 & −0.129 & 0.044 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The gap comes from the crowding penalty, not the ESG penalty. Crowding makes up 88\%
+of MARL's penalties (−6.14 of −6.96), while the ESG penalty is almost the same for both
+models (−0.815 vs −0.812). Before penalties, MARL also earns less return (0.80 vs 1.03). On
+an average invest day, about 3.7 of the other 8 agents invest too (mean of 3 seeds). MARL
+still has a higher average Sharpe-like ratio (0.044 vs 0.020) and smaller drawdowns (−0.133
+vs −0.162).
+
+Portfolio total reward by seed (sum of 9 stocks):
+
+\begin{center}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Model & Seed 42 & Seed 43 & Seed 44 & Mean ± SD \\
+\midrule
+Single-agent & −0.065 & 0.393  & 0.315  & 0.214 ± 0.245 \\
+MARL         & −7.462 & −6.877 & −4.123 & −6.154 ± 1.783 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+MARL total reward split into its parts (mean of 3 seeds). The crowding penalty is larger
+than the return on every stock.
+
+\begin{center}
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+Ticker & Return & ESG penalty & Crowding penalty & Total reward & Days invested \\
+\midrule
+AAPL  & 0.103  & −0.017 & −0.315 & −0.229 & 64 \\
+MSFT  & 0.087  & −0.027 & −0.693 & −0.633 & 163 \\
+NVDA  & 0.159  & −0.026 & −0.408 & −0.275 & 52 \\
+JPM   & 0.312  & −0.049 & −0.621 & −0.358 & 132 \\
+XOM   & 0.068  & −0.061 & −0.345 & −0.338 & 81 \\
+CVX   & 0.034  & −0.115 & −0.698 & −0.779 & 151 \\
+COP   & 0.000  & −0.092 & −0.652 & −0.744 & 91 \\
+MPC   & −0.022 & −0.270 & −1.518 & −1.810 & 246 \\
+VLO   & 0.061  & −0.158 & −0.890 & −0.987 & 136 \\
+\midrule
+All 9 & 0.802  & −0.815 & −6.141 & −6.154 & 1116 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Single-agent total reward split into its parts (mean of 3 seeds; no crowding term).
+
+\begin{center}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Ticker & Return & ESG penalty & Total reward & Days invested \\
+\midrule
+AAPL  & 0.249  & −0.037 & 0.212  & 143 \\
+MSFT  & 0.046  & −0.022 & 0.023  & 135 \\
+NVDA  & 0.698  & −0.074 & 0.625  & 148 \\
+JPM   & 0.234  & −0.065 & 0.169  & 173 \\
+XOM   & 0.065  & −0.125 & −0.060 & 164 \\
+CVX   & −0.076 & −0.093 & −0.169 & 123 \\
+COP   & −0.034 & −0.146 & −0.180 & 144 \\
+MPC   & −0.027 & −0.168 & −0.195 & 153 \\
+VLO   & −0.128 & −0.084 & −0.212 & 72 \\
+\midrule
+All 9 & 1.026  & −0.812 & 0.214  & 1255 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\runin{ESG DQN vs random forest by sector.}
+Both models are scored with the same ESG-penalized
+reward at λ = 0.05. The ESG DQN beats the random forest on all three
+technology stocks, most clearly on NVDA (0.625 vs 0.264). The random forest is equal or
+better on four of the five oil and refining stocks, where every invest day is penalized.
+
+\begin{center}
+\small
+\begin{tabular}{llcrr}
+\toprule
+Ticker & Sector & ESG & Random forest & ESG DQN \\
+\midrule
+AAPL & Tech     & 0.78 & 0.181  & 0.212 \\
+MSFT & Tech     & 0.85 & −0.107 & 0.023 \\
+NVDA & Tech     & 0.72 & 0.264  & 0.625 \\
+XOM  & Oil      & 0.41 & 0.118  & −0.060 \\
+CVX  & Oil      & 0.44 & −0.212 & −0.169 \\
+COP  & Oil      & 0.40 & −0.011 & −0.180 \\
+MPC  & Refining & 0.38 & −0.193 & −0.195 \\
+VLO  & Refining & 0.36 & −0.195 & −0.212 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\runin{Baselines on AAPL.}
+The ESG DQN has the highest reward, Sharpe-like ratio, and
+cumulative return of all models, including a DQN with no ESG penalty (0.212 vs 0.090).
+Logistic regression never invests.
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrr}
+\toprule
+Model & \makecell{Total\\reward} & \makecell{Invest\\rate} & \makecell{Sharpe-\\like} & \makecell{Cum.\\return} & \makecell{Max\\drawdown} \\
+\midrule
+Logistic regression    & 0.000 & 0.00 & 0.000 & 0.000 & 0.000 \\
+Random forest          & 0.181 & 0.40 & 0.092 & 0.217 & −0.071 \\
+MLP                    & 0.022 & 0.02 & 0.047 & 0.023 & −0.017 \\
+Non-ESG DQN (λ = 0)    & 0.090 & 0.31 & 0.051 & 0.087 & −0.073 \\
+ESG DQN (λ = 0.05)     & 0.212 & 0.57 & 0.096 & 0.270 & −0.110 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The non-ESG DQN was trained and scored with λ = 0. Scored with λ = 0.05 like the other
+rows, its reward would be about 0.02 lower, so the gap to the ESG DQN is slightly
+understated.
+
+\runin{ESG penalty weight ({\boldmath$\lambda$}), 2023 validation year.}
+λ = 0.05 gives the best mean Sharpe-like
+ratio (0.062) and nearly double the cumulative return of λ = 0 (0.349 vs 0.177), with almost
+the same reward. Every larger λ gives a lower Sharpe-like ratio and cumulative return than
+λ = 0.05, though not steadily, and at λ = 2 the agent invests on only 24\% of days. Total
+reward is not comparable across λ, because a larger λ subtracts more by construction.
+
+\begin{center}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+λ & Total reward & Sharpe-like & Cum. return & Invest rate \\
+\midrule
+0    & 0.148  & 0.040 & 0.177 & 0.54 \\
+0.05 & 0.144  & 0.062 & 0.349 & 0.47 \\
+0.1  & 0.042  & 0.041 & 0.229 & 0.38 \\
+0.25 & −0.321 & 0.049 & 0.184 & 0.47 \\
+0.5  & −0.849 & 0.048 & 0.234 & 0.45 \\
+1    & −1.073 & 0.040 & 0.166 & 0.32 \\
+2    & −1.391 & 0.018 & 0.091 & 0.24 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\runin{Crowding penalty ({\boldmath$\beta$}), MARL, seed 42.}
+β = 0 gives the best portfolio reward by a wide
+margin (0.434), and every β above 0 gives a negative total. The penalty does not teach
+agents to spread out: the number of agents investing on the same day does not fall
+steadily as β rises. At β = 0, MARL's reward is above the single-agent DQN on the same
+seed (−0.065) and the 3-seed mean (0.214).
+
+\begin{center}
+\small
+\begin{tabular}{lrrrrc}
+\toprule
+β & \makecell{Portfolio\\reward} & \makecell{Crowding\\penalty} & \makecell{Sharpe-\\like} & \makecell{Invest\\rate} & \makecell{Agents investing per invest day,\\including itself} \\
+\midrule
+0    & 0.434  & 0.000  & 0.043 & 0.43 & 4.12 \\
+0.01 & −0.909 & −0.666 & 0.017 & 0.39 & 3.62 \\
+0.05 & −7.462 & −7.387 & 0.034 & 0.55 & 5.16 \\
+0.10 & −6.670 & −7.979 & 0.045 & 0.44 & 4.14 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Portfolio reward and crowding penalty are sums over 9 stocks. Sharpe-like ratio, invest
+rate, and agents per invest day are means per stock.
+
+\runin{Buy-and-hold comparison.}
+Buy-and-hold beat almost every agent in 2024. No agent beat
+it on any technology or finance stock, and the agents came out ahead only on the oil and
+refining stocks that fell, mostly because staying out of the market lost less. Buy-and-hold
+compounds all 251 daily returns of the test year, so an agent that invested every day would
+match it exactly. Agent returns are plain financial returns with no ESG or crowding
+penalty taken off, with days out of the market counted as 0\%.
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrr}
+\toprule
+Ticker & Buy-and-hold & ESG DQN (gap) & MARL DQN (gap) & Random forest (gap) \\
+\midrule
+AAPL & +31.6\%  & +27.0\% (−4.7 pp)  & +10.4\% (−21.3 pp)  & +21.7\% (−9.9 pp) \\
+MSFT & +13.8\%  & +3.8\% (−10.0 pp)  & +7.8\% (−6.0 pp)    & −9.9\% (−23.7 pp) \\
+NVDA & +177.7\% & +89.8\% (−87.9 pp) & +14.4\% (−163.3 pp) & +29.4\% (−148.3 pp) \\
+JPM  & +44.0\%  & +25.5\% (−18.6 pp) & +35.4\% (−8.6 pp)   & not run \\
+XOM  & +9.4\%   & +5.5\% (−3.9 pp)   & +6.6\% (−2.8 pp)    & +25.1\% (+15.7 pp) \\
+CVX  & +0.1\%   & −8.1\% (−8.1 pp)   & +2.4\% (+2.3 pp)    & −7.3\% (−7.3 pp) \\
+COP  & −14.0\%  & −4.6\% (+9.4 pp)   & −0.7\% (+13.3 pp)   & +0.9\% (+14.9 pp) \\
+MPC  & −6.7\%   & −5.2\% (+1.6 pp)   & −6.2\% (+0.6 pp)    & −2.7\% (+4.0 pp) \\
+VLO  & −5.3\%   & −12.9\% (−7.5 pp)  & +4.4\% (+9.7 pp)    & −5.6\% (−0.3 pp) \\
+\bottomrule
+\end{tabular}}
+\end{center}
+
+Cumulative return on the 2024 test year; DQN values are means of 3 seeds. The gap is in
+percentage points (pp) against buy-and-hold: positive means the agent beat it.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{llll}
+\toprule
+Model & Made a profit & \makecell[l]{Beat\\buy-and-hold} & \makecell[l]{Mean gap vs\\buy-and-hold} \\
+\midrule
+ESG DQN (single agent) & 5 of 9 stocks & 2 of 9 & −14.4 pp \\
+MARL DQN               & 7 of 9 stocks & 4 of 9 & −19.6 pp \\
+Random forest          & 4 of 8 stocks & 3 of 8 & −19.4 pp \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The largest gap is NVDA: the ESG DQN made +89.8\% but missed about 88 points of a
++178\% year. MARL made a profit on the most stocks but has the worst mean gap, mostly
+because it invested on few days in AAPL and NVDA and missed most of their gains. The
+only win on a rising stock is the random forest on XOM (+25.1\% against +9.4\%). A few
+results are mixed across seeds: the ESG DQN made a profit on MSFT in 2 of 3 seeds and
+on COP in 1 of 3.
+
+% ---------------------------------------------------------------------------
+% Figures 2-12, each above its caption
+% ---------------------------------------------------------------------------
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig02_marl_training_curve.pdf}
+  \caption{\textbf{MARL training curve.} Aggregate reward of all nine agents over 100 training
+  episodes (seed 44), with a 20-episode moving average. Reward rises quickly in the first
+  episodes and levels off near +32, far above the −6.15 test total, which reflects overfitting
+  to the training years.}
+  \label{fig:marl-training}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig03_single_vs_marl_bar.pdf}
+  \caption{\textbf{Single-agent vs MARL DQN by stock} (2024 test year, mean of 3 seeds). Left: total
+  ESG-adjusted reward. Right: investment rate. The single agent earns more on all nine
+  stocks; MARL invests on 98\% of days in MPC, its worst stock.}
+  \label{fig:single-vs-marl}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/fig04_single_cumulative_reward.pdf}
+  \caption{\textbf{Cumulative reward of the single-agent ESG DQN} on the 2024 test year, one panel
+  per stock. AAPL, MSFT, NVDA, and JPM end above zero, while all five oil and refining
+  stocks end below it.}
+  \label{fig:single-cum}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig05_marl_cumulative_reward.pdf}
+  \caption{\textbf{Cumulative reward of the MARL DQN} on the 2024 test year, one line per stock.
+  Every stock ends below zero, and MPC falls furthest, to about −1.8, as the crowding
+  penalty builds day after day.}
+  \label{fig:marl-cum}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.7\textheight,keepaspectratio]{figures/fig06_oil_dqn_vs_rf.pdf}
+  \caption{\textbf{ESG DQN vs random forest on oil and refining stocks} (2024 test year, both scored
+  at λ = 0.05). The random forest ends equal to or above the ESG DQN on four of the five
+  stocks; CVX is the exception.}
+  \label{fig:oil}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig07_sector_invest_rate.pdf}
+  \caption{\textbf{Investment rate by sector} for the random forest and the ESG DQN (2024 test
+  year). The ESG DQN invests more often on all three technology stocks. On oil and refining
+  stocks the pattern is mixed: it invests more in COP and XOM and less in CVX, MPC, and
+  VLO.}
+  \label{fig:sector-invest}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig08_esg_vs_invest.pdf}
+  \caption{\textbf{ESG score vs investment rate} for each stock and model (2024 test year). Neither
+  model invests less in low-ESG stocks, so the ESG score alone does not decide how often
+  an agent trades.}
+  \label{fig:esg-invest}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig09_baselines_aapl.pdf}
+  \caption{\textbf{Baselines on AAPL} (2024 test year). Bars show the Sharpe-like ratio and the
+  investment rate; error bars on the ESG DQN show the spread over 3 seeds. The ESG DQN
+  has the highest Sharpe-like ratio (0.096), and logistic regression never invests.}
+  \label{fig:baselines}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig10_lambda_ablation.pdf}
+  \caption{\textbf{Effect of the ESG penalty weight {\boldmath$\lambda$} on investment} (2023 validation year, all nine
+  stocks, seed 42). Left: mean investment rate. Right: mean ESG score on invested days. The
+  selected value, λ = 0.05, is shown in black. As λ grows the agent invests less often, from
+  54\% of days at λ = 0 to 24\% at λ = 2, though not steadily. The ESG score of invested days
+  stays near 0.53, because each agent trades only one stock, so λ changes whether it
+  invests but not which stock it holds.}
+  \label{fig:lambda}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig11_beta_ablation.pdf}
+  \caption{\textbf{Effect of the crowding penalty weight {\boldmath$\beta$} on MARL trading} (2024 test year, seed
+  42). Left: mean investment rate. Right: mean number of agents investing on each invest
+  day, counting the agent itself. Neither falls steadily as β rises, so the penalty does not
+  teach the agents to spread out their trades.}
+  \label{fig:beta}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig12_beta_cumulative_reward.pdf}
+  \caption{\textbf{Cumulative portfolio reward of MARL for each {\boldmath$\beta$}} (2024 test year, seed 42, sum of
+  nine agents). Only β = 0 ends above zero (0.43); β = 0.05 ends lowest (−7.46), because the
+  crowding penalty outweighs the returns.}
+  \label{fig:beta-cum}
+\end{figure}
+
+\FloatBarrier
+
+% ===========================================================================
+\section{Discussion and Limitations}
+
+A small ESG penalty helps, but the crowding penalty, as designed here, hurts MARL far
+more than it helps.
+
+Scaling the ESG penalty by each stock's volatility keeps it on the same scale as daily
+returns. At λ = 0.05 the agent still trades, and it does better on risk-adjusted return than
+with no penalty, which suggests the penalty acts as a useful filter on technology stocks.
+On oil and refining stocks every invest day is penalized, so the random forest, which
+ignores the penalty in training, matches or beats the DQN there.
+
+The crowding penalty fails because each MARL agent cannot see what the others are
+doing. It is charged for crowding it has no way to predict, so raising β mostly reshuffles
+which stocks are traded instead of spreading trades out. At β = 0.05 the crowding term is
+larger than the return any single stock earns. Giving agents the others' positions in their
+state, or a shared critic, would be needed for them to learn to stagger trades.
+
+MARL also overfits the training years. Run greedily on the training data, its agents invest
+on days the stock rises 78 to 83\% of the time and earn a total reward of +31 to +37. On
+2024 that falls to 54\%, close to the 53\% base rate, and the crowding penalty, which does
+not shrink on new data, outweighs the smaller returns.
+
+The buy-and-hold comparison puts these results in context. 2024 was a strong year for
+technology and finance stocks, and agents that sit out half the days miss much of that
+rise, so every agent trailed buy-and-hold on those stocks. The agents only came out ahead
+on oil and refining stocks that fell, and most of those wins are smaller losses rather than
+gains. The ESG penalty therefore improves the DQN against an unpenalized DQN and a
+random forest, but it does not produce a strategy that beats simply holding the market in
+a rising year.
+
+\runin{Limitations.}
+\begin{itemize}
+  \item \textbf{Few seeds.} Main results use 3 seeds with high variance (single-agent NVDA
+        cumulative return ranges from 0.50 to 1.55), and no significance tests were run.
+  \item \textbf{Single-seed ablations.} The λ ablation used 1 seed and 50 episodes, and the β ablation
+        used 1 seed, so both are indicative.
+  \item \textbf{Runs that never invest.} MPC (single-agent, seed 42) and COP (MARL, seed 44) never
+        invest.
+  \item \textbf{Sharpe-like ratio.} It is computed per step on invested days, without annualizing or a
+        risk-free rate, and is not a standard Sharpe ratio.
+  \item \textbf{Hand-assigned ESG scores.} Scores were assigned by hand per year, not taken from a
+        ratings provider.
+  \item \textbf{Baselines on AAPL only.} The full baseline comparison covers one stock.
+  \item \textbf{Short exploration.} ε decays after every gradient step, so it reaches 0.05 within the
+        first training episode, and almost all exploration happens in episode~1.
+\end{itemize}
+
+% ===========================================================================
+\section{Conclusion}
+
+A volatility-scaled ESG penalty at λ = 0.05 improves a DQN trader's risk-adjusted return
+and lets it beat a random forest on technology stocks, while a crowding penalty for
+independent MARL agents lowers reward on every stock compared with the single-agent
+DQN, without reducing crowding.
+
+In practice, this suggests that ESG goals can be built into a trading agent's reward without
+lowering risk-adjusted return compared with the same agent with no penalty, as long as
+the penalty is scaled to the market. None of the agents, however, beat simply holding a
+rising stock in 2024. It also shows that penalizing coordination is not enough when agents
+cannot observe each other. Future work should use ESG ratings from established
+providers, run more seeds with significance tests, extend the baselines to all stocks, and
+give MARL agents information about each other's positions.
+
+\begin{credits}
+\subsubsection{\discintname}
+The author has no competing interests to declare that are relevant to the content of this article.
+\end{credits}
+
+% ===========================================================================
+\clearpage
+\appendix
+\section*{Appendix A. Single-Agent Training Curves}
+\addcontentsline{toc}{section}{Appendix A. Single-Agent Training Curves}
+
+\setcounter{figure}{0}
+\renewcommand{\thefigure}{A\arabic{figure}}
+\renewcommand{\theHfigure}{A\arabic{figure}}   % unique hyperref anchor
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth,height=0.76\textheight,keepaspectratio]{figures/figA1_training_curves.pdf}
+  \caption{\textbf{Training curves for the single-agent ESG DQN,} one panel per stock and seed (9
+  stocks × seeds 42, 43, 44). Each panel shows the total reward per training episode and its
+  20-episode moving average. Every run rises quickly in the first episodes and levels off by
+  about episode 60 to 80, which shows training converged within 100 episodes.}
+  \label{fig:training-grid}
+\end{figure}
+
+\FloatBarrier
+\input{appendix_data}
+
+% ===========================================================================
+\FloatBarrier
+% splncs04-unsort = official splncs04 with sorting off, so references keep the
+% source document's numbering. Use {splncs04} for alphabetical order instead.
+\bibliographystyle{splncs04-unsort}
+\bibliography{refs}
+
+\end{document}

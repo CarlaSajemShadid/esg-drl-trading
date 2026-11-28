@@ -1,0 +1,4 @@
+total_reward,avg_reward,invest_rate,avg_esg_invested,esg_compliance,avg_return,sharpe_like,cumulative_return,ann_return,max_drawdown,seed
+0.4245,0.001691,0.3347,0.72,1.0,0.005552,0.0854,0.5028,0.5053,-0.2194,42
+0.5079,0.002023,0.5179,0.72,1.0,0.004405,0.0908,0.6381,0.6413,-0.209,43
+0.9419,0.003753,0.9124,0.72,1.0,0.004612,0.1371,1.5538,1.5634,-0.2467,44

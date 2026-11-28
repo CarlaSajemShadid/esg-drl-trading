@@ -1,0 +1,28 @@
+ticker,sector,model,bh_return,bh_return_close_to_close,n_runs,agent_cum_return,profitable,profitable_runs,excess_vs_bh,beat_bh
+AAPL,Tech,ESG DQN (single),0.3163,0.3652,3,0.2698,True,3/3,-0.0466,False
+AAPL,Tech,MARL DQN,0.3163,0.3652,3,0.1038,True,3/3,-0.2126,False
+AAPL,Tech,Random forest,0.3163,0.3652,1,0.217,True,1/1,-0.0994,False
+MSFT,Tech,ESG DQN (single),0.1382,0.1541,3,0.038,True,2/3,-0.1002,False
+MSFT,Tech,MARL DQN,0.1382,0.1541,3,0.0778,True,3/3,-0.0604,False
+MSFT,Tech,Random forest,0.1382,0.1541,1,-0.0988,False,0/1,-0.237,False
+NVDA,Tech,ESG DQN (single),1.7771,1.8552,3,0.8983,True,3/3,-0.8789,False
+NVDA,Tech,MARL DQN,1.7771,1.8552,3,0.1442,True,3/3,-1.633,False
+NVDA,Tech,Random forest,1.7771,1.8552,1,0.2945,True,1/1,-1.4827,False
+JPM,Finance,ESG DQN (single),0.4405,0.424,3,0.255,True,2/3,-0.1855,False
+JPM,Finance,MARL DQN,0.4405,0.424,3,0.354,True,3/3,-0.0865,False
+JPM,Finance,Random forest,0.4405,0.424,0,,,,,
+XOM,Oil,ESG DQN (single),0.0939,0.0685,3,0.0546,True,2/3,-0.0393,False
+XOM,Oil,MARL DQN,0.0939,0.0685,3,0.0662,True,3/3,-0.0277,False
+XOM,Oil,Random forest,0.0939,0.0685,1,0.2508,True,1/1,0.1569,True
+CVX,Oil,ESG DQN (single),0.0005,-0.0016,3,-0.0808,False,0/3,-0.0813,False
+CVX,Oil,MARL DQN,0.0005,-0.0016,3,0.0239,True,3/3,0.0234,True
+CVX,Oil,Random forest,0.0005,-0.0016,1,-0.0727,False,0/1,-0.0732,False
+COP,Oil,ESG DQN (single),-0.1401,-0.1512,3,-0.0456,False,1/3,0.0945,True
+COP,Oil,MARL DQN,-0.1401,-0.1512,3,-0.0071,False,1/3,0.133,True
+COP,Oil,Random forest,-0.1401,-0.1512,1,0.0094,True,1/1,0.1495,True
+MPC,Refining,ESG DQN (single),-0.0674,-0.0919,3,-0.0519,False,0/3,0.0155,True
+MPC,Refining,MARL DQN,-0.0674,-0.0919,3,-0.0618,False,0/3,0.0056,True
+MPC,Refining,Random forest,-0.0674,-0.0919,1,-0.0272,False,0/1,0.0402,True
+VLO,Refining,ESG DQN (single),-0.0533,-0.0581,3,-0.1288,False,0/3,-0.0755,False
+VLO,Refining,MARL DQN,-0.0533,-0.0581,3,0.0438,True,2/3,0.0971,True
+VLO,Refining,Random forest,-0.0533,-0.0581,1,-0.056,False,0/1,-0.0027,False
