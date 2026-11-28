@@ -619,6 +619,27 @@ only win on a rising stock is the random forest on XOM (+25.1\% against +9.4\%).
 results are mixed across seeds: the ESG DQN made a profit on MSFT in 2 of 3 seeds and
 on COP in 1 of 3.
 
+\runin{What the single-agent DQN learned.}
+To see when the agent invests, the 2024 test days are split into the days it invested
+and the days it stayed out, pooling the decisions of the three seeds (753 per stock), and
+the features it saw before deciding are averaged for each group. The agent does not
+avoid volatile days: for six of the nine stocks, 20-day volatility differs by at most
+0.04 percentage points between the two groups, and on the three technology stocks it
+invests more on volatile days, most clearly on NVDA (3.47\% vs 2.72\%). It leans toward
+following the trend: for seven of the nine stocks, 20-day momentum is higher on invest
+days, most clearly on CVX, VLO, and AAPL, so it tends to invest after a stock has risen
+over the past month. NVDA is the exception, where the agent often stayed out right after
+its largest run-ups (20-day momentum of 13.02\% on days out vs 7.45\% on invest days).
+Five-day momentum shows no consistent pattern. These are averages over seeds that
+sometimes learned different rules, and no significance tests were run, so they describe
+tendencies rather than fixed rules.
+
+\input{invest_vs_out_table}
+
+Mean feature values in percent on the 2024 test year, single-agent ESG DQN, seeds 42, 43,
+and 44 pooled. All features are lagged one day, so they are what the agent saw before
+deciding.
+
 % ---------------------------------------------------------------------------
 % Figures 2-12, each above its caption
 % ---------------------------------------------------------------------------

@@ -13,6 +13,7 @@
 !/data/esg_scores.csv
 !/data/merged_dataset.csv
 !/data/buy_and_hold_comparison.csv
+!/data/invest_vs_out_features.csv
 
 !/src/
 /src/*
@@ -33,6 +34,7 @@
 !/src/reward_decomposition.py
 !/src/package_beta.py
 !/src/buy_and_hold_comparison.py
+!/src/invest_vs_out_features.py
 !/src/make_lncs_figures.py
 !/src/make_lncs_paper_figures.py
 !/src/make_lncs_appendix_tables.py
