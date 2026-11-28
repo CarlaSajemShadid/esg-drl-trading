@@ -108,7 +108,11 @@ DQN combined Q-learning with deep neural networks and reached
 human-level play on Atari games \cite{mnih2015}. It has since been applied to trading, where an agent
 learns when to buy, hold, or sell from price data. Reviews of the field find strong results
 under idealized assumptions, but note that many studies remain proofs of concept tested
-in unrealistic settings \cite{pricope2021}, \cite{pippas2025}.
+in unrealistic settings \cite{pricope2021}, \cite{pippas2025}. Earlier work applied
+reinforcement learning to trading before deep networks: Moody and Saffell trained
+agents directly on trading returns \cite{moody1998}, and Deng et al.\ combined deep
+learning for feature representation with direct reinforcement learning for trading
+decisions \cite{deng2017}.
 
 \runin{ESG in DRL portfolios.}
 Garrido-Merchán et al.\ trained A2C and PPO agents on the Dow
@@ -122,7 +126,10 @@ changes whether the agent trades at all.
 \runin{Multi-agent RL in markets.}
 MARL has been used for trading, hedging, and portfolio
 management, including DQN-based and Double-Q agents trained in shared market
-simulations \cite{zhou2023}. This paper adds a simple crowding penalty to independent DQN agents
+simulations \cite{zhou2023}. Lowe et al.\ introduced MADDPG, in which each agent acts on
+its own observations but is trained with a centralized critic that sees all agents'
+observations and actions, which lets agents learn to coordinate \cite{lowe2017}.
+This paper adds a simple crowding penalty to independent DQN agents
 and measures how it changes crowding and reward.
 
 % ===========================================================================
@@ -145,7 +152,10 @@ agents learn from it on the training years, and every model is scored on the 202
 Daily prices for nine U.S.\ stocks come from Yahoo Finance. Data before 2023 is used
 for training, 2023 for validation (λ selection only), and 2024 (251 trading days) for testing.
 ESG scores are annual and were assigned by hand for this project, so this work is a proof
-of concept. Using ratings from established providers such as MSCI or Sustainalytics is an
+of concept. They follow realistic sector-level patterns rather than a ratings provider:
+technology highest, finance moderate, and oil and refining lowest, with a consistent
+upward trend from year to year that reflects real-world improvement in disclosure over
+time (Appendix~B). Using ratings from established providers such as MSCI or Sustainalytics is an
 important direction for future work.
 
 \begin{center}
@@ -705,7 +715,9 @@ The crowding penalty fails because each MARL agent cannot see what the others ar
 doing. It is charged for crowding it has no way to predict, so raising β mostly reshuffles
 which stocks are traded instead of spreading trades out. At β = 0.05 the crowding term is
 larger than the return any single stock earns. Giving agents the others' positions in their
-state, or a shared critic, would be needed for them to learn to stagger trades.
+state, or a shared critic, would be needed for them to learn to stagger trades. MADDPG's
+centralized critic \cite{lowe2017} is designed for this kind of problem: each agent still
+acts on its own state, but learns from a critic that sees what every agent did.
 
 MARL also overfits the training years. Run greedily on the training data, its agents invest
 on days the stock rises 78 to 83\% of the time and earn a total reward of +31 to +37. On
@@ -732,6 +744,11 @@ a rising year.
         risk-free rate, and is not a standard Sharpe ratio.
   \item \textbf{Hand-assigned ESG scores.} Scores were assigned by hand per year, not taken from a
         ratings provider.
+  \item \textbf{No transaction costs.} No transaction costs or slippage are modeled. The
+        single-agent DQN buys or sells about 42 times per stock over the 251 test days
+        (MARL about 34; mean over stocks and seeds), so even a cost of 0.1\% per trade
+        would take roughly 4 percentage points off a stock's yearly return, enough to
+        erase the smaller gains.
   \item \textbf{Baselines on AAPL only.} The full baseline comparison covers one stock.
   \item \textbf{Short exploration.} ε decays after every gradient step, so it reaches 0.05 within the
         first training episode, and almost all exploration happens in episode~1.
@@ -754,6 +771,11 @@ providers, run more seeds with significance tests, extend the baselines to all s
 give MARL agents information about each other's positions.
 
 \begin{credits}
+% \subsubsection{\ackname} TODO: thank Dr. Fu (full name, title) and any funding or program.
+\subsubsection{Code and data availability.}
+The code, data, and results are available at
+\url{https://github.com/CarlaSajemShadid/esg-drl-trading}.
+
 \subsubsection{\discintname}
 The author has no competing interests to declare that are relevant to the content of this article.
 \end{credits}
