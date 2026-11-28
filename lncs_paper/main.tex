@@ -157,10 +157,10 @@ agents learn from it on the training years, and every model is scored on the 202
 Daily prices for nine U.S.\ stocks come from Yahoo Finance. Data before 2023 is used
 for training, 2023 for validation (λ selection only), and 2024 (251 trading days) for testing.
 ESG scores are annual and were assigned by hand for this project, so this work is a proof
-of concept. They follow realistic sector-level patterns rather than a ratings provider:
-technology highest, finance moderate, and oil and refining lowest, with a consistent
-upward trend from year to year that reflects real-world improvement in disclosure over
-time (Appendix~B). Using ratings from established providers such as MSCI or Sustainalytics is an
+of concept. Rather than being taken from a ratings provider, they were set by sector:
+technology highest, finance moderate, and oil and refining lowest. Each score also rises
+by 0.02 to 0.04 per year (Appendix~B); this yearly rise is a modeling choice, not drawn
+from data. Using ratings from established providers such as MSCI or Sustainalytics is an
 important direction for future work.
 
 \begin{center}
