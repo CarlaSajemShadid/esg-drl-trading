@@ -54,8 +54,8 @@ Analysis scripts used for specific tables and figures in the paper:
 | `src/reward_decomposition.py` | Reward split into return, ESG penalty, and crowding penalty |
 | `src/buy_and_hold_comparison.py` | Buy-and-hold comparison (`data/buy_and_hold_comparison.csv`) |
 | `src/invest_vs_out_features.py` | Volatility and momentum on invest vs stay-out days (`data/invest_vs_out_features.csv`, table in the paper) |
-| `src/make_lncs_figures.py` | Figures 2-8, 10-12 |
-| `src/make_lncs_paper_figures.py` | Figure 1 (architecture), Figure 9, Figure A1 |
+| `src/make_lncs_figures.py` | Figures 2, 3, 10-12 |
+| `src/make_lncs_paper_figures.py` | Figures 1, 4-9 and A1, drawn at printed size and checked for overlapping or undersized text (`python src/make_lncs_paper_figures.py fig6 fig8` redraws only the named ones) |
 | `src/make_lncs_appendix_tables.py` | Appendix B and C tables (`lncs_paper/appendix_data.tex`) |
 
 Prices are downloaded from Yahoo Finance with `yfinance`. Yahoo revises adjusted prices from time to time, so a fresh download can differ slightly from `data/merged_dataset.csv`. Use the included file to reproduce the paper's numbers exactly.
