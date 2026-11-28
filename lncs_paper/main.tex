@@ -14,6 +14,11 @@
 \usepackage{makecell}
 \usepackage{placeins}
 \usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\usepackage{listings}
+\lstset{language=Python, basicstyle=\ttfamily\scriptsize, columns=fullflexible,
+        keepspaces=true, breaklines=true, frame=tb, aboveskip=6pt, belowskip=6pt,
+        commentstyle=\itshape, keywordstyle=\bfseries, showstringspaces=false}
+\AtBeginDocument{\renewcommand{\thelstlisting}{\arabic{lstlisting}}}  % "Listing 1", not "1.1"
 \usepackage[hidelinks]{hyperref}
 \usepackage{url}
 
@@ -189,6 +194,31 @@ daily return standard deviation on the training set:
 \begin{equation}
   r_t = a_t\left(R_t - \lambda\,(1 - \mathrm{ESG}_i)\,\sigma_i - \beta\, n_t\,\sigma_i\right)
 \end{equation}
+Listing~\ref{lst:reward} shows the code that computes this reward in the single-agent
+and multi-agent environments.
+
+\begin{lstlisting}[caption={Reward calculation, taken from \texttt{src/environment.py} (single agent) and \texttt{src/marl\_environment.py} (MARL). It matches Eq.~(1): \texttt{competition} is $n_t$.}, label=lst:reward]
+# src/environment.py -- single agent
+if action == 1:
+    fin_return = float(row["daily_return"])
+    esg        = float(row["esg_score"])
+    reward     = fin_return - self.lam * (1.0 - esg) * self.sigma
+else:
+    reward = 0.0
+
+# src/marl_environment.py -- MARL, for each agent on day t
+invest_count = sum(1 for a in actions.values() if a == 1)
+...
+if action == 1:
+    fin_return  = float(row["daily_return"])
+    esg         = float(row["esg_score"])
+    # Subtract 1 because we don't penalise an agent for its own invest
+    competition = invest_count - 1
+    sigma  = self.sigmas[ticker]
+    reward = fin_return - self.lam * (1.0 - esg) * sigma - self.beta * competition * sigma
+else:
+    reward = 0.0  # skipping always earns zero
+\end{lstlisting}
 The main runs use λ = 0.05, selected on the validation year, and β = 0.05.
 
 \runin{Models.}
