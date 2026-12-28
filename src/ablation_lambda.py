@@ -134,14 +134,16 @@ def main():
     # -----------------------------------------------------------------------
     # Global lambda selection
     # Criterion: best mean val Sharpe among lambdas where >= 50% of
-    # tickers have invest_rate >= 1%.
+    # tickers have invest_rate >= invest_threshold (5%).
     # -----------------------------------------------------------------------
-    print(f"\n{'='*55}")
-    print("  Lambda Selection (val Sharpe, invest_rate >= 1% rule)")
-    print(f"{'='*55}")
-
+    # The printed text and plot labels below are built from these two values,
+    # so they always state the rule that is actually applied.
     invest_threshold = 0.05
     min_ticker_frac  = 0.5
+
+    print(f"\n{'='*55}")
+    print(f"  Lambda Selection (val Sharpe, invest_rate >= {invest_threshold:.0%} rule)")
+    print(f"{'='*55}")
 
     lam_stats = []
     for lam in LAMBDAS:
@@ -200,7 +202,7 @@ def main():
     axes[0].bar(lam_labels, lam_df["frac_investing"], color="steelblue", edgecolor="black")
     axes[0].axhline(min_ticker_frac, color="red", linestyle="--", linewidth=1.2, label=f"{min_ticker_frac:.0%} threshold")
     axes[0].set_xlabel("Lambda")
-    axes[0].set_ylabel("Fraction of tickers with invest_rate >= 1%")
+    axes[0].set_ylabel(f"Fraction of tickers with invest_rate >= {invest_threshold:.0%}")
     axes[0].set_title("Eligibility Check")
     axes[0].legend()
 
