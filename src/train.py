@@ -121,7 +121,7 @@ def plot_cumulative_reward(history, ticker, out_dir, label="eval"):
     print(f"  Saved: {path}")
 
 
-def compute_metrics(history, lam):
+def compute_metrics(history, lam, rf_daily=0.0):
     df       = pd.DataFrame(history)
     invested = df[df["action"] == 1]
 
@@ -145,6 +145,26 @@ def compute_metrics(history, lam):
     rolling_max = cum_product.cummax()
     max_drawdown = float(((cum_product - rolling_max) / rolling_max).min())
 
+    # Metrics as defined in Dr. Fu's research guidelines (Sec. 7.3). The legacy
+    # metrics above are kept unchanged so saved results still reproduce exactly
+    # (sharpe_like also drives lambda selection); these are reported alongside.
+    #   sharpe_ann : sqrt(252) * mean(r - rf) / sd(r - rf), sample SD, all days
+    #                (cash days count as 0 return); N/A when the SD is 0.
+    #   mdd        : max drawdown as a POSITIVE loss, with starting wealth
+    #                V0 = 1 included in the running maximum (the legacy
+    #                max_drawdown starts the maximum at day 1's value, so a
+    #                loss on the first day is missed).
+    #   turnover   : number of position changes, starting from cash.
+    excess = all_returns - rf_daily
+    sd_excess = excess.std(ddof=1)
+    sharpe_ann = (float(np.sqrt(252.0) * excess.mean() / sd_excess)
+                  if len(excess) > 1 and sd_excess > 0 else float("nan"))
+    wealth = np.concatenate([[1.0], cum_product.to_numpy()])
+    peak = np.maximum.accumulate(wealth)
+    mdd = float(((peak - wealth) / peak).max())
+    actions = df["action"].to_numpy()
+    turnover = int(np.abs(np.diff(np.concatenate([[0], actions]))).sum())
+
     return {
         "total_reward":      round(total_reward,    4),
         "avg_reward":        round(avg_reward,       6),
@@ -156,6 +176,9 @@ def compute_metrics(history, lam):
         "cumulative_return": round(cum_return,        4),
         "ann_return":        round(ann_return,        4),
         "max_drawdown":      round(max_drawdown,      4),
+        "sharpe_ann":        round(sharpe_ann,        4),
+        "mdd":               round(mdd,               4),
+        "turnover":          turnover,
     }
 
 
