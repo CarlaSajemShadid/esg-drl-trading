@@ -14,11 +14,16 @@ HOW IT WORKS:
 State  : [daily_return_lag1, volatility_lag1, volume_zscore_lag1, momentum_5_lag1, momentum_20_lag1, esg_score]
 Action : 0 = skip, 1 = invest
 Reward : financial_return - lam * (1 - ESG_score) * sigma
-         sigma = training-set daily_return std (passed in by caller, keeps penalty
+         financial_return = trade_return: buy at today's open, sell at the
+         next open (see prepare_data.py). The state only uses data up to
+         yesterday's close, so the order can really be placed.
+         sigma = training-set trade_return std (passed in by caller, keeps penalty
          on the same scale as returns regardless of ticker volatility)
 """
 
 import numpy as np
+
+from config import RETURN_COL
 
 
 # These are the 6 columns the agent sees as its "state" at each time step.
@@ -45,20 +50,23 @@ class ESGTradingEnv:
                  Always pass a scaler so the neural network sees normalised inputs.
     sigma      : float         - training-set daily_return std for this ticker.
                                  Scales the ESG penalty so lam is dimensionless across tickers.
-                                 Caller computes: train_df["daily_return"].std()
+                                 Caller computes: train_df[RETURN_COL].std()
+    feature_cols : list or None - state columns (default FEATURE_COLS). The
+                 ESG ablations use it to hide esg_score from the agent.
     """
 
-    def __init__(self, data, lam=0.1, scaler=None, sigma=1.0):
+    def __init__(self, data, lam=0.1, scaler=None, sigma=1.0, feature_cols=None):
+        cols = list(feature_cols) if feature_cols is not None else FEATURE_COLS
         self.data    = data.reset_index(drop=True)
         self.lam     = lam
         self.sigma   = sigma
         self.scaler  = scaler
         self.n_steps = len(self.data)
-        self.state_dim  = len(FEATURE_COLS)
+        self.state_dim  = len(cols)
         self.action_dim = 2  # 0 = skip, 1 = invest
 
         # Pre-scale all states up front so we don't repeat it every step.
-        raw = self.data[FEATURE_COLS].values.astype(np.float32)
+        raw = self.data[cols].values.astype(np.float32)
         self.states = scaler.transform(raw) if scaler else raw
 
     # ------------------------------------------------------------------
@@ -93,7 +101,7 @@ class ESGTradingEnv:
             # Reward = daily stock return minus ESG penalty.
             # A low ESG score (e.g. 0.3) gives a larger penalty, discouraging
             # the agent from investing in unsustainable companies.
-            fin_return = float(row["daily_return"])
+            fin_return = float(row[RETURN_COL])
             esg        = float(row["esg_score"])
             reward     = fin_return - self.lam * (1.0 - esg) * self.sigma
         else:
@@ -110,7 +118,7 @@ class ESGTradingEnv:
             "action":     action,
             "reward":     reward,
             "esg_score":  float(row["esg_score"]),
-            "fin_return": float(row["daily_return"]),
+            "fin_return": float(row[RETURN_COL]),
         })
 
         self.t += 1

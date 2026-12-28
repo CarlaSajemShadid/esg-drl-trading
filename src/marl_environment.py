@@ -10,7 +10,7 @@ WHAT THIS FILE DOES:
     they all get penalised, simulating how crowded trades hurt returns in real markets
 
 Reward formula for each agent:
-  reward = daily_return - lambda*(1 - ESG_score)*sigma - beta*competition_count*sigma
+  reward = trade_return - lambda*(1 - ESG_score)*sigma - beta*competition_count*sigma
 
   lambda = how much ESG matters (higher = agent avoids low-ESG stocks more)
   beta   = how much competition matters (higher = agents spread out more)
@@ -18,6 +18,7 @@ Reward formula for each agent:
 """
 
 import numpy as np
+from config import RETURN_COL
 from environment import FEATURE_COLS  # reuse the same 6 features from single-agent
 
 
@@ -34,7 +35,7 @@ class MARLTradingEnv:
     def __init__(self, data_dict, lam=0.1, beta=0.05, scalers=None, sigmas=None):
         self.lam    = lam
         self.beta   = beta
-        # sigmas[ticker] = train-set daily_return std; scales ESG penalty per ticker
+        # sigmas[ticker] = train-set trade_return std; scales ESG penalty per ticker
         self._sigmas_arg = sigmas  # stored so we can apply after tickers list is built
 
         # Find dates that ALL tickers have in common so every agent steps together
@@ -95,7 +96,7 @@ class MARLTradingEnv:
             row    = self.data_dict[ticker].iloc[self.t]
 
             if action == 1:
-                fin_return  = float(row["daily_return"])
+                fin_return  = float(row[RETURN_COL])
                 esg         = float(row["esg_score"])
                 # Subtract 1 because we don't penalise an agent for its own invest
                 competition = invest_count - 1
@@ -115,7 +116,7 @@ class MARLTradingEnv:
                 "action":       action,        # 0=skip, 1=invest
                 "reward":       reward,
                 "esg_score":    float(row["esg_score"]),
-                "fin_return":   float(row["daily_return"]),
+                "fin_return":   float(row[RETURN_COL]),
                 "invest_count": invest_count,  # how many agents invested this day
             })
 

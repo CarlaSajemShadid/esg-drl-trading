@@ -30,7 +30,7 @@ from marl_environment import MARLTradingEnv
 from dqn_agent        import DQNAgent
 from train            import train_val_test_split, resolve_lam, run_episode, compute_metrics
 from train_marl       import run_marl_episode
-from config           import SEEDS, DEFAULT_BETA
+from config           import RETURN_COL, load_dataset, SEEDS, DEFAULT_BETA
 
 
 def main():
@@ -45,7 +45,6 @@ def main():
     seeds = args.seeds if args.seeds is not None else SEEDS
 
     BASE        = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    DATA_PATH   = os.path.join(BASE, "data", "merged_dataset.csv")
     OUT_DIR     = os.path.abspath(args.out_dir) if args.out_dir else os.path.join(BASE, "outputs")
     FIGURES_DIR = os.path.abspath(args.fig_dir) if args.fig_dir else os.path.join(BASE, "figures")
     os.makedirs(OUT_DIR,     exist_ok=True)
@@ -55,14 +54,14 @@ def main():
 
     print(f"\nCompare single-agent vs MARL  |  lam={lam}  beta={args.beta}  seeds={seeds}")
 
-    df_all  = pd.read_csv(DATA_PATH, parse_dates=["date"])
+    df_all  = load_dataset()
     tickers = sorted(df_all["ticker"].unique().tolist())
 
     train_data, test_data, scalers, sigmas = {}, {}, {}, {}
     for ticker in tickers:
         df                   = df_all[df_all["ticker"] == ticker].copy()
         train_df, _, test_df = train_val_test_split(df)
-        sigma                = float(train_df["daily_return"].std())
+        sigma                = float(train_df[RETURN_COL].std())
         scaler               = StandardScaler()
         scaler.fit(train_df[FEATURE_COLS].values)
         train_data[ticker]   = train_df

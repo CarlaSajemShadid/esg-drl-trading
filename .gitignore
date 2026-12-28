@@ -3,15 +3,20 @@
 # and backups stay local.
 /*
 !/.gitignore
+!/.gitattributes
 !/README.md
 !/requirements.txt
 !/run_all.py
 !/selected_lambda.json
+!/selected_lambda_v6.json
 
 !/data/
 /data/*
 !/data/esg_scores.csv
 !/data/merged_dataset.csv
+!/data/merged_dataset_v6.csv
+!/data/prices_raw_v6.csv
+!/data/data_provenance_v6.json
 !/data/buy_and_hold_comparison.csv
 !/data/invest_vs_out_features.csv
 
@@ -39,6 +44,10 @@
 !/src/make_lncs_paper_figures.py
 !/src/make_lncs_appendix_tables.py
 !/src/reproduce_pilot.py
+!/src/pilot_experiments.py
+!/src/pilot_report.py
+
+!/tests/
 
 !/outputs_v5/
 /outputs_v5/*.log
@@ -49,6 +58,14 @@
 # Task 1 pilot reproduction results (reproduce_pilot.py)
 !/outputs_repro_pilot/
 /outputs_repro_pilot/*.log
+
+# v6: corrected data and next-open execution
+!/outputs_v6/
+/outputs_v6/*.log
+!/figures_v6/
+!/outputs_pilot_v6/
+/outputs_pilot_v6/*.log
+!/reports/
 
 !/lncs_paper/
 /lncs_paper/*.log

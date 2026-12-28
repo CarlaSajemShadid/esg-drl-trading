@@ -4,8 +4,8 @@ check_leak.py
 Verifies that the look-ahead leak fix is correctly applied before any
 training run.
 
-Two checks
-----------
+Checks
+------
 1. Row-level lag check
    For each ticker, pick 5 random dates from the training window and
    5 random dates from the test window.  For each sampled date t, assert:
@@ -21,6 +21,19 @@ Two checks
    Any unlagged feature name (e.g. "daily_return" without "_lag1") is a
    hard failure.
 
+3. Rebuild from raw prices (v6 data only)
+   For EVERY row of every ticker, recompute the five market features from a
+   price history cut off at the close of day t-1, for that ticker alone.
+   A match proves the feature uses nothing from day t or later and nothing
+   from another ticker.
+
+4. ESG dates (v6 data only)
+   Every row's score must be the latest one dated before that row.
+
+5. Trade return (v6 data only)
+   trade_return[t] must equal open[t+1] / open[t] - 1 (next_open), so the
+   position is opened after the information used to choose it.
+
 Exit codes
 ----------
   0  all checks passed
@@ -28,6 +41,7 @@ Exit codes
 """
 
 import ast
+import json
 import os
 import random
 import sys
@@ -39,8 +53,14 @@ import pandas as pd
 # Paths (relative to esg_project/)
 # ---------------------------------------------------------------------------
 BASE     = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA_CSV = os.path.join(BASE, "data", "merged_dataset.csv")
 SRC      = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, SRC)
+from config import DATA_FILE, DATA_VERSION, RETURN_COL  # noqa: E402
+
+DATA_CSV = os.path.join(BASE, "data", DATA_FILE)
+RAW_CSV  = os.path.join(BASE, "data", "prices_raw_v6.csv")
+ESG_CSV  = os.path.join(BASE, "data", "esg_scores.csv")
+INFO     = os.path.join(BASE, "data", "data_provenance_v6.json")
 
 RANDOM_SEED  = 0
 SAMPLE_TRAIN = 5
@@ -116,6 +136,68 @@ def extract_feature_cols_from_file(py_path):
                             if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
                                 found.append(elt.value)
     return found
+
+
+def features_known_at(hist):
+    """The five market features from one ticker's history, computed directly
+    (not with prepare_data's code). hist must end at the close of day t-1."""
+    c, v = hist["close"].to_numpy(), hist["volume"].to_numpy(dtype=float)
+    r = c[1:] / c[:-1] - 1.0
+    return {
+        "daily_return_lag1":  r[-1],
+        "volatility_lag1":    np.std(r[-20:], ddof=1),
+        "volume_zscore_lag1": (v[-1] - v[-20:].mean()) / (np.std(v[-20:], ddof=1) + 1e-9),
+        "momentum_5_lag1":    c[-1] / c[-6] - 1.0,
+        "momentum_20_lag1":   c[-1] / c[-21] - 1.0,
+    }
+
+
+def check_features_from_raw(df, raw, failures):
+    """Check 3. Returns the number of rows checked."""
+    n = 0
+    for ticker, tdf in df.groupby("ticker"):
+        hist = raw[raw["ticker"] == ticker].sort_values("date").reset_index(drop=True)
+        pos  = {d: i for i, d in enumerate(hist["date"])}
+        for row in tdf.to_dict("records"):
+            known = features_known_at(hist.iloc[:pos[row["date"]]])   # days before t only
+            for col, val in known.items():
+                if not np.isclose(row[col], val, rtol=1e-6, atol=1e-9):
+                    failures.append(f"  [RAW] {ticker} {row['date'].date()} {col}: "
+                                    f"dataset {row[col]:.8f}, recomputed {val:.8f}")
+            n += 1
+    return n
+
+
+def check_esg_dates(df, esg, lag_days, failures):
+    """Check 4. Returns the number of rows checked."""
+    n = 0
+    for ticker, tdf in df.groupby("ticker"):
+        e = esg[esg["ticker"] == ticker]
+        avail = e["date"] + pd.Timedelta(days=lag_days)
+        for d, score in zip(tdf["date"], tdf["esg_score"]):
+            known = e[avail < d]
+            if known.empty:
+                failures.append(f"  [ESG] {ticker} {d.date()}: no score was available yet")
+            elif known.loc[known["date"].idxmax(), "esg_score"] != score:
+                failures.append(f"  [ESG] {ticker} {d.date()}: has {score}, latest known score is "
+                                f"{known.loc[known['date'].idxmax(), 'esg_score']}")
+            n += 1
+    return n
+
+
+def check_trade_return(df, raw, execution, failures):
+    """Check 5. Returns the number of rows checked."""
+    price, n = ("open" if execution == "next_open" else "close"), 0
+    for ticker, tdf in df.groupby("ticker"):
+        hist = raw[raw["ticker"] == ticker].sort_values("date").reset_index(drop=True)
+        p, pos = hist[price].to_numpy(), {d: i for i, d in enumerate(hist["date"])}
+        for d, got in zip(tdf["date"], tdf[RETURN_COL]):
+            i = pos[d]
+            want = p[i + 1] / p[i] - 1.0
+            if not np.isclose(got, want, rtol=1e-6, atol=1e-9):
+                failures.append(f"  [TRADE] {ticker} {d.date()}: {got:.8f}, expected {want:.8f}")
+            n += 1
+    return n
 
 
 # ---------------------------------------------------------------------------
@@ -195,14 +277,38 @@ def main():
             print(f"    OK — all {len(cols)} features are lagged or esg_score")
 
     # -----------------------------------------------------------------------
+    # Checks 3-5 — rebuild every row from raw prices and ESG dates
+    # -----------------------------------------------------------------------
+    if DATA_VERSION != "v1":
+        raw = pd.read_csv(RAW_CSV, parse_dates=["date"])
+        esg = pd.read_csv(ESG_CSV, parse_dates=["date"])
+        with open(INFO, encoding="utf-8") as fh:
+            info = json.load(fh)
+        for title, run in [
+            ("CHECK 3 — Every feature rebuilt from prices up to day t-1, per ticker",
+             lambda f: check_features_from_raw(df, raw, f)),
+            ("CHECK 4 — Every ESG score dated before the day that uses it",
+             lambda f: check_esg_dates(df, esg, info["esg_lag_days"], f)),
+            (f"CHECK 5 — trade_return matches {info['execution']} execution",
+             lambda f: check_trade_return(df, raw, info["execution"], f)),
+        ]:
+            print("\n" + "=" * 60 + f"\n{title}\n" + "=" * 60)
+            found = []
+            n = run(found)
+            print(f"  {'FAIL' if found else 'OK'} — {n} rows checked, {len(found)} mismatches")
+            failures += found
+
+    # -----------------------------------------------------------------------
     # Result
     # -----------------------------------------------------------------------
     print("\n" + "=" * 60)
     if failures:
         print("LEAK CHECK  ***FAILED***")
         print("=" * 60)
-        for msg in failures:
+        for msg in failures[:30]:
             print(msg)
+        if len(failures) > 30:
+            print(f"  ... and {len(failures) - 30} more")
         sys.exit(1)
     else:
         print("LEAK CHECK  PASSED  — no look-ahead detected")

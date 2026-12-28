@@ -33,13 +33,13 @@ sys.path.insert(0, os.path.dirname(__file__))
 from environment import ESGTradingEnv, FEATURE_COLS
 from dqn_agent import DQNAgent
 from train import train_val_test_split, resolve_lam, run_episode, compute_metrics
-from config import SEEDS
+from config import RETURN_COL, load_dataset, SEEDS
 
 
 def build_labels(df):
     """1 if today's return > 0, else 0. Label aligns with the reward signal."""
     df = df.copy()
-    df["label"] = (df["daily_return"] > 0).astype(int)
+    df["label"] = (df[RETURN_COL] > 0).astype(int)
     return df.reset_index(drop=True)
 
 
@@ -51,7 +51,7 @@ def eval_supervised(model, test_df, scaler, lam, sigma=1.0):
     for i, (_, row) in enumerate(test_df.iterrows()):
         action = int(preds[i])
         if action == 1:
-            fin_return = float(row["daily_return"])
+            fin_return = float(row[RETURN_COL])
             esg        = float(row["esg_score"])
             reward     = fin_return - lam * (1.0 - esg) * sigma
         else:
@@ -63,7 +63,7 @@ def eval_supervised(model, test_df, scaler, lam, sigma=1.0):
             "action":     action,
             "reward":     reward,
             "esg_score":  float(row["esg_score"]),
-            "fin_return": float(row["daily_return"]),
+            "fin_return": float(row[RETURN_COL]),
         })
     return history
 
@@ -77,14 +77,13 @@ def main():
     args = parser.parse_args()
 
     BASE      = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    DATA_PATH = os.path.join(BASE, "data",    "merged_dataset.csv")
     OUT_DIR   = os.path.abspath(args.out_dir) if args.out_dir else os.path.join(BASE, "outputs")
     os.makedirs(OUT_DIR, exist_ok=True)
 
     lam = resolve_lam(args.lam, BASE)
 
     print(f"\nLoading data for {args.ticker}...")
-    df = pd.read_csv(DATA_PATH, parse_dates=["date"])
+    df = load_dataset()
     df = df[df["ticker"] == args.ticker].copy()
     if df.empty:
         raise ValueError(f"Ticker {args.ticker} not found in dataset.")
@@ -92,7 +91,7 @@ def main():
     df = build_labels(df)
     train_df, _, test_df = train_val_test_split(df)
 
-    sigma  = float(train_df["daily_return"].std())
+    sigma  = float(train_df[RETURN_COL].std())
     scaler = StandardScaler()
     scaler.fit(train_df[FEATURE_COLS].values)
     X_train = scaler.transform(train_df[FEATURE_COLS].values)

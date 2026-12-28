@@ -1,0 +1,2 @@
+# Keep these byte-for-byte, so the SHA-256 values in the manifests stay valid.
+data/*_v6.csv -text

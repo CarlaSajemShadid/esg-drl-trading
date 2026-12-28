@@ -22,9 +22,12 @@ Usage
     python src/ablation_lambda.py --episodes 50   # faster sweep
 """
 
+import os
+for _v in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")   # one core per run
+
 import argparse
 import json
-import os
 import sys
 import random
 import numpy as np
@@ -36,7 +39,35 @@ sys.path.insert(0, os.path.dirname(__file__))
 from environment import ESGTradingEnv, FEATURE_COLS
 from dqn_agent   import DQNAgent
 from train       import train_val_test_split, run_episode, compute_metrics
-from config      import LAMBDAS, VAL_YEAR, TEST_YEAR, SELECTED_LAMBDA_FILE, SEEDS
+from config      import RETURN_COL, load_dataset, LAMBDAS, VAL_YEAR, TEST_YEAR, SELECTED_LAMBDA_FILE, SEEDS
+
+
+def train_and_validate(train_df, val_df, scaler, sigma, lam, seed, episodes):
+    """One (ticker, lambda, seed) run; returns its 2023 validation metrics."""
+    random.seed(seed)
+    np.random.seed(seed)
+    try:
+        import torch
+        torch.manual_seed(seed)
+    except ImportError:
+        pass
+
+    train_env = ESGTradingEnv(train_df, lam=lam, scaler=scaler, sigma=sigma)
+    val_env   = ESGTradingEnv(val_df,   lam=lam, scaler=scaler, sigma=sigma)
+
+    agent = DQNAgent(
+        state_dim=train_env.state_dim, action_dim=train_env.action_dim,
+        lr=1e-3, gamma=0.99,
+        eps_start=1.0, eps_end=0.05, eps_decay=0.995,
+        batch_size=64, target_update=100,
+    )
+
+    for _ in range(episodes):
+        run_episode(train_env, agent, train=True)
+
+    agent.eps = 0.0
+    _, val_history = run_episode(val_env, agent, train=False)
+    return compute_metrics(val_history, lam)
 
 
 def main():
@@ -44,12 +75,13 @@ def main():
     parser.add_argument("--episodes", type=int,   default=50, help="Training episodes per (ticker, lambda)")
     parser.add_argument("--seeds",    type=int,   nargs="+",  default=None,
                         help="Seeds to average over (default: config.SEEDS)")
+    parser.add_argument("--jobs",     type=int,
+                        default=max(1, min(12, os.cpu_count() - 4)), help="Runs to do in parallel")
     parser.add_argument("--out_dir",  default=None)
     parser.add_argument("--fig_dir",  default=None)
     args = parser.parse_args()
 
     BASE        = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    DATA_PATH   = os.path.join(BASE, "data", "merged_dataset.csv")
     OUT_DIR     = os.path.abspath(args.out_dir) if args.out_dir else os.path.join(BASE, "outputs")
     FIGURES_DIR = os.path.abspath(args.fig_dir) if args.fig_dir else os.path.join(BASE, "figures")
     LAM_JSON    = os.path.join(BASE, SELECTED_LAMBDA_FILE)
@@ -59,12 +91,26 @@ def main():
     seeds = args.seeds if args.seeds is not None else SEEDS
 
     print("\nLoading dataset...")
-    df_all  = pd.read_csv(DATA_PATH, parse_dates=["date"])
+    df_all  = load_dataset()
     tickers = sorted(df_all["ticker"].unique().tolist())
     print(f"  Tickers: {tickers}  seeds={seeds}")
 
     # rows[ticker][lam] = metrics dict
     all_rows = {ticker: {} for ticker in tickers}
+
+    # Runs are independent (each reseeds itself), so do them in parallel.
+    from concurrent.futures import ProcessPoolExecutor
+    pool, jobs = ProcessPoolExecutor(args.jobs), {}
+    for ticker in tickers:
+        train_df, val_df, _ = train_val_test_split(df_all[df_all["ticker"] == ticker].copy())
+        if train_df.empty or val_df.empty:
+            continue
+        scaler = StandardScaler().fit(train_df[FEATURE_COLS].values)
+        for lam in LAMBDAS:
+            for seed in seeds:
+                jobs[ticker, lam, seed] = pool.submit(
+                    train_and_validate, train_df, val_df, scaler,
+                    float(train_df[RETURN_COL].std()), lam, seed, args.episodes)
 
     for ticker in tickers:
         print(f"\n{'='*55}")
@@ -78,7 +124,7 @@ def main():
             print(f"  WARNING: {ticker} has empty train or val split, skipping.")
             continue
 
-        sigma  = float(train_df["daily_return"].std())
+        sigma  = float(train_df[RETURN_COL].std())
         scaler = StandardScaler()
         scaler.fit(train_df[FEATURE_COLS].values)
         print(f"  sigma={sigma:.5f}  train={len(train_df)}  val={len(val_df)}")
@@ -86,30 +132,7 @@ def main():
         for lam in LAMBDAS:
             seed_metrics = []
             for seed in seeds:
-                random.seed(seed)
-                np.random.seed(seed)
-                try:
-                    import torch
-                    torch.manual_seed(seed)
-                except ImportError:
-                    pass
-
-                train_env = ESGTradingEnv(train_df, lam=lam, scaler=scaler, sigma=sigma)
-                val_env   = ESGTradingEnv(val_df,   lam=lam, scaler=scaler, sigma=sigma)
-
-                agent = DQNAgent(
-                    state_dim=train_env.state_dim, action_dim=train_env.action_dim,
-                    lr=1e-3, gamma=0.99,
-                    eps_start=1.0, eps_end=0.05, eps_decay=0.995,
-                    batch_size=64, target_update=100,
-                )
-
-                for _ in range(args.episodes):
-                    run_episode(train_env, agent, train=True)
-
-                agent.eps = 0.0
-                _, val_history = run_episode(val_env, agent, train=False)
-                seed_metrics.append(compute_metrics(val_history, lam))
+                seed_metrics.append(jobs[ticker, lam, seed].result())
 
             numeric_keys = [k for k in seed_metrics[0] if isinstance(seed_metrics[0][k], (int, float))]
             m = {k: float(np.mean([sm[k] for sm in seed_metrics if not np.isnan(sm[k])])) for k in numeric_keys}

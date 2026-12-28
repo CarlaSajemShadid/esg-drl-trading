@@ -30,7 +30,7 @@ from sklearn.preprocessing import StandardScaler
 sys.path.insert(0, os.path.dirname(__file__))
 from environment import ESGTradingEnv, FEATURE_COLS
 from dqn_agent   import DQNAgent
-from config      import SEEDS, VAL_YEAR, TEST_YEAR, SELECTED_LAMBDA_FILE
+from config      import RETURN_COL, load_dataset, SEEDS, VAL_YEAR, TEST_YEAR, SELECTED_LAMBDA_FILE
 
 
 # -----------------------------------------------------------------------
@@ -54,7 +54,7 @@ def resolve_lam(explicit_lam, base_dir):
         with open(path) as f:
             return float(json.load(f)["lambda"])
     raise FileNotFoundError(
-        f"selected_lambda.json not found at {path}. "
+        f"Lambda file not found at {path}. "
         "Run ablation_lambda.py (Step 2) before any training step."
     )
 
@@ -201,7 +201,6 @@ def main():
     seeds = args.seeds if args.seeds is not None else SEEDS
 
     BASE        = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    DATA_PATH   = os.path.join(BASE, "data", "merged_dataset.csv")
     OUT_DIR     = os.path.abspath(args.out_dir) if args.out_dir else os.path.join(BASE, "outputs")
     FIGURES_DIR = os.path.abspath(args.fig_dir) if args.fig_dir else os.path.join(BASE, "figures")
     os.makedirs(OUT_DIR,     exist_ok=True)
@@ -210,7 +209,7 @@ def main():
     lam = resolve_lam(args.lam, BASE)
 
     print(f"\nLoading data for {args.ticker}...")
-    df = pd.read_csv(DATA_PATH, parse_dates=["date"])
+    df = load_dataset()
     df = df[df["ticker"] == args.ticker].copy()
     if df.empty:
         raise ValueError(f"Ticker {args.ticker} not found in dataset.")
@@ -219,7 +218,7 @@ def main():
     train_df, val_df, test_df = train_val_test_split(df)
     print(f"  Train: {len(train_df)} rows | Val: {len(val_df)} rows | Test: {len(test_df)} rows")
 
-    sigma  = float(train_df["daily_return"].std())
+    sigma  = float(train_df[RETURN_COL].std())
     scaler = StandardScaler()
     scaler.fit(train_df[FEATURE_COLS].values)
     print(f"  sigma={sigma:.5f}  lam={lam}")

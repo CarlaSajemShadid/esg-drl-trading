@@ -37,6 +37,10 @@ BASE = os.path.dirname(SRC)
 sys.path.insert(0, SRC)
 sys.path.insert(0, BASE)
 
+# v1.0 results came from the archived v1 dataset and lambda; set this before
+# importing train (and it is passed on to the train.py subprocesses).
+os.environ["ESG_DATA_VERSION"] = "v1"
+
 from train import compute_metrics  # noqa: E402
 
 SAVED_DIR = os.path.join(BASE, "outputs_v5")

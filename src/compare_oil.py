@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from environment import ESGTradingEnv, FEATURE_COLS
 from dqn_agent import DQNAgent
 from train import train_val_test_split, resolve_lam, run_episode, compute_metrics
-from config import SEEDS
+from config import RETURN_COL, load_dataset, SEEDS
 
 OIL_TICKERS  = ["XOM", "CVX", "COP", "MPC", "VLO"]
 TECH_TICKERS = ["AAPL", "MSFT", "NVDA"]
@@ -44,7 +44,7 @@ ALL_TICKERS  = OIL_TICKERS + TECH_TICKERS
 def build_labels(df):
     """1 if today's return > 0, else 0. Label aligns with the reward signal."""
     df = df.copy()
-    df["label"] = (df["daily_return"] > 0).astype(int)
+    df["label"] = (df[RETURN_COL] > 0).astype(int)
     return df.reset_index(drop=True)
 
 
@@ -55,14 +55,14 @@ def eval_rf(model, test_df, scaler, lam, sigma=1.0):
     for i, (_, row) in enumerate(test_df.iterrows()):
         action = int(preds[i])
         if action == 1:
-            reward = float(row["daily_return"]) - lam * (1.0 - float(row["esg_score"])) * sigma
+            reward = float(row[RETURN_COL]) - lam * (1.0 - float(row["esg_score"])) * sigma
         else:
             reward = 0.0
         history.append({
             "t": i, "ticker": row.get("ticker", ""),
             "date": str(row["date"]), "action": action,
             "reward": reward, "esg_score": float(row["esg_score"]),
-            "fin_return": float(row["daily_return"]),
+            "fin_return": float(row[RETURN_COL]),
         })
     return history
 
@@ -74,7 +74,7 @@ def run_ticker(ticker, df_all, out_dir, lam):
     df_labeled = build_labels(df)
     train_lbl, _, test_lbl = train_val_test_split(df_labeled)
 
-    sigma  = float(train_lbl["daily_return"].std())
+    sigma  = float(train_lbl[RETURN_COL].std())
     scaler = StandardScaler()
     scaler.fit(train_lbl[FEATURE_COLS].values)
 
@@ -151,7 +151,6 @@ def main():
     args = parser.parse_args()
 
     BASE        = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    DATA_PATH   = os.path.join(BASE, "data",    "merged_dataset.csv")
     OUT_DIR     = os.path.abspath(args.out_dir) if args.out_dir else os.path.join(BASE, "outputs")
     FIGURES_DIR = os.path.abspath(args.fig_dir) if args.fig_dir else os.path.join(BASE, "figures")
     os.makedirs(OUT_DIR,     exist_ok=True)
@@ -160,7 +159,7 @@ def main():
     lam = resolve_lam(None, BASE)
 
     print("Loading dataset...")
-    df_all = pd.read_csv(DATA_PATH, parse_dates=["date"])
+    df_all = load_dataset()
 
     rows = []
     oil_rf_hists  = {}

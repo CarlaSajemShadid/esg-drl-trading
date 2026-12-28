@@ -1,0 +1,31 @@
+{
+  "source": "Yahoo Finance via yfinance 1.3.0",
+  "downloaded": "2026-12-28 17:22:18 -0600",
+  "adjustment": "auto_adjust=True (open and close adjusted for splits and dividends)",
+  "tickers": [
+    "AAPL",
+    "MSFT",
+    "NVDA",
+    "JPM",
+    "XOM",
+    "CVX",
+    "COP",
+    "MPC",
+    "VLO"
+  ],
+  "start": "2020-01-01",
+  "end_exclusive": "2024-12-31",
+  "fetched_until": "2025-01-11",
+  "execution": "next_open",
+  "esg_scores": "hand-assigned experimental inputs, not real ratings",
+  "esg_lag_days": 0,
+  "legacy_esg_backfill": false,
+  "first_row": "2021-01-04",
+  "last_row": "2024-12-30",
+  "rows": 9036,
+  "sha256": {
+    "merged_dataset_v6.csv": "96eb3dc529397e31f43902faba1246a939c06480e8a29078c817f42c03c4141e",
+    "prices_raw_v6.csv": "85bac03282e915103b5700af29b9de68b4401529f49c142b52121d6a237ca87a",
+    "esg_scores.csv": "e71168630407849a7a3b86f4eafdd396cccacb01c3054502440bbb9eda7cb7ec"
+  }
+}

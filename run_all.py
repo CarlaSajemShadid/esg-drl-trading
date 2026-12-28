@@ -3,11 +3,13 @@ run_all.py
 Run the entire ESG project pipeline from start to finish.
 
 Usage:
-    python esg_project/run_all.py
+    python esg_project/run_all.py              one step at a time
+    python esg_project/run_all.py --jobs 9     run independent steps in parallel
+    python esg_project/run_all.py --start_from 2 --stop_after 3
 
 Step order
 ----------
-  1.   prepare_data.py           build data/merged_dataset.csv
+  1.   prepare_data.py           build data/merged_dataset_v6.csv
   2.   check_leak.py             verify no look-ahead leak in features
   3.   ablation_lambda.py        sweep lambda on 2023 val set → selected_lambda.json
   4a-i train.py × 9             single-agent DQN, seeds 42 43 44, all 9 tickers
@@ -18,7 +20,8 @@ Step order
   9.   compare_single_vs_marl.py single vs MARL, mean/std over seeds
   10.  make_lncs_figures.py      generate all LNCS figures from saved CSVs
 
-All outputs go to outputs_v5/   All figures go to figures_v5_lncs/
+All outputs go to outputs_v6/   All figures go to figures_v6/
+(outputs_v5/ holds the archived v1.0 results and is never written.)
 selected_lambda.json is written at the end of step 3 and read by all
 subsequent training steps.  The pipeline stops immediately if that file
 is missing at the start of step 4.
@@ -31,14 +34,15 @@ import platform
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from importlib import metadata
 
 PYTHON = sys.executable
 BASE   = os.path.dirname(os.path.abspath(__file__))
 SRC    = os.path.join(BASE, "src")
-OUT    = os.path.join(BASE, "outputs_v5")
-FIG    = os.path.join(BASE, "figures_v5_lncs")
-LAM_JSON = os.path.join(BASE, "selected_lambda.json")
+OUT    = os.path.join(BASE, "outputs_v6")
+FIG    = os.path.join(BASE, "figures_v6")
+LAM_JSON = os.path.join(BASE, "selected_lambda_v6.json")
 
 ALL9  = ["AAPL", "MSFT", "NVDA", "JPM", "XOM", "CVX", "COP", "MPC", "VLO"]
 SEEDS = ["42", "43", "44"]
@@ -60,9 +64,9 @@ STEPS = (
         _s("Step 2   - Leak check  (lag features + FEATURE_COLS guard)",
            os.path.join(SRC, "check_leak.py")),
 
-        _s("Step 3   - Lambda ablation  (2023 val set, seed 42, 50 eps → selected_lambda.json)",
+        _s("Step 3   - Lambda ablation  (2023 val set, seeds 42 43 44, 50 eps → selected_lambda_v6.json)",
            os.path.join(SRC, "ablation_lambda.py"),
-           "--seeds", "42", "--out_dir", OUT, "--fig_dir", FIG),
+           "--seeds", *SEEDS, "--out_dir", OUT, "--fig_dir", FIG),
     ]
     + [
         _s(f"Step 4{chr(96 + i)} - Single-agent DQN  {t}  (seeds 42 43 44, 100 eps)",
@@ -102,7 +106,12 @@ STEPS = (
 # Runner
 # ---------------------------------------------------------------------------
 
-LOG_PATH = os.path.join(OUT, "pipeline_v5.log")
+# Steps (numbered from 1) that do not depend on each other. With --jobs N, the
+# steps in one group run at the same time; groups still run in order.
+PARALLEL_GROUPS = [range(4, 13),    # 4a-4i: one DQN step per ticker
+                   range(15, 17)]   # 7 and 8: MARL training and beta ablation
+
+LOG_PATH = os.path.join(OUT, "pipeline_v6.log")
 _log_fh = None
 
 # Estimated seconds per step, from the v4 timings in outputs_v4/pipeline_v4.log
@@ -134,16 +143,17 @@ def keep_awake():
         log("  Keep-awake ON (system sleep blocked until the pipeline exits)")
 
 
-def run_step(n, label, cmd, manifest=None):
+def run_step(n, label, cmd, manifest=None, tag=""):
     log(f"\n{'='*60}\n  [{n}] {label}\n  started {time.strftime('%Y-%m-%d %H:%M:%S')}\n{'='*60}\n")
-    env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
+    env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8",
+               OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
     t0 = time.time()
     proc = subprocess.Popen(cmd, cwd=BASE, env=env, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                             errors="replace", bufsize=1)
     for line in iter(proc.stdout.readline, ""):
-        sys.stdout.write(line); sys.stdout.flush()
-        _log_fh.write(line); _log_fh.flush()
+        sys.stdout.write(tag + line); sys.stdout.flush()
+        _log_fh.write(tag + line); _log_fh.flush()
     proc.wait()
     elapsed = time.time() - t0
     if manifest is not None:
@@ -164,7 +174,8 @@ def run_step(n, label, cmd, manifest=None):
 # ---------------------------------------------------------------------------
 
 MANIFEST_PATH = os.path.join(OUT, "run_manifest.json")
-DATA_FILES = ["data/merged_dataset.csv", "data/esg_scores.csv", "selected_lambda.json"]
+DATA_FILES = ["data/merged_dataset_v6.csv", "data/prices_raw_v6.csv", "data/esg_scores.csv",
+              "selected_lambda_v6.json"]
 PACKAGES   = ["numpy", "pandas", "torch", "scikit-learn", "yfinance", "matplotlib"]
 
 
@@ -261,11 +272,15 @@ if __name__ == "__main__":
     # Fresh run starts a new log; a resumed run appends to it.
     _log_fh = open(LOG_PATH, "w" if start_from == 1 else "a", encoding="utf-8", buffering=1)
     wall_start = time.time()
-    log(f"\nESG pipeline v5  ({'fresh run' if start_from == 1 else f'RESUME from step {start_from}'})")
+    log(f"\nESG pipeline v6  ({'fresh run' if start_from == 1 else f'RESUME from step {start_from}'})")
     log(f"  started : {time.strftime('%Y-%m-%d %H:%M:%S')}")
     log(f"  outputs -> {OUT}\n  figures -> {FIG}\n  log     -> {LOG_PATH}")
     keep_awake()
     manifest = new_manifest(start_from)
+    if start_from > 1 and os.path.exists(MANIFEST_PATH):    # keep the earlier steps' record
+        with open(MANIFEST_PATH, encoding="utf-8") as f:
+            before = json.load(f)
+        manifest["previous_runs"] = before.pop("previous_runs", []) + [before]
     write_manifest(manifest)
     log(f"  manifest -> {MANIFEST_PATH}  (commit {manifest['git']['describe']})")
 
@@ -283,14 +298,24 @@ if __name__ == "__main__":
     log(f"\n  Estimated remaining: {remaining/3600:.1f} h  ->  finish ~ "
         f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(time.time() + remaining))}")
 
-    for step_idx, (label, cmd) in enumerate(STEPS):
-        if step_idx + 1 < start_from:
-            continue
+    jobs = int(sys.argv[sys.argv.index("--jobs") + 1]) if "--jobs" in sys.argv else 1
+    stop_after = int(sys.argv[sys.argv.index("--stop_after") + 1]) if "--stop_after" in sys.argv else len(STEPS)
+    n = start_from
+    while n <= stop_after:
         # Before any training step, confirm the lambda file exists.
-        if step_idx >= 3:
+        if n >= 4:
             _check_lambda_json()
-
-        run_step(step_idx + 1, label, cmd, manifest)
+        group = next((g for g in PARALLEL_GROUPS if n in g), None)
+        if jobs > 1 and group:
+            steps = range(n, group.stop)
+            with ThreadPoolExecutor(jobs) as ex:
+                futures = [ex.submit(run_step, k, *STEPS[k - 1], manifest, f"[{k}] ") for k in steps]
+            for f in futures:
+                f.result()          # stops the pipeline if a step failed
+            n = group.stop
+        else:
+            run_step(n, *STEPS[n - 1], manifest)
+            n += 1
 
     manifest["finished"] = time.strftime("%Y-%m-%d %H:%M:%S %z")
     write_manifest(manifest)
