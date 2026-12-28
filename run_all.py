@@ -24,11 +24,14 @@ subsequent training steps.  The pipeline stops immediately if that file
 is missing at the start of step 4.
 """
 
+import hashlib
 import json
 import os
+import platform
 import subprocess
 import sys
 import time
+from importlib import metadata
 
 PYTHON = sys.executable
 BASE   = os.path.dirname(os.path.abspath(__file__))
@@ -131,7 +134,7 @@ def keep_awake():
         log("  Keep-awake ON (system sleep blocked until the pipeline exits)")
 
 
-def run_step(n, label, cmd):
+def run_step(n, label, cmd, manifest=None):
     log(f"\n{'='*60}\n  [{n}] {label}\n  started {time.strftime('%Y-%m-%d %H:%M:%S')}\n{'='*60}\n")
     env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
     t0 = time.time()
@@ -143,11 +146,92 @@ def run_step(n, label, cmd):
         _log_fh.write(line); _log_fh.flush()
     proc.wait()
     elapsed = time.time() - t0
+    if manifest is not None:
+        manifest["steps"].append({"n": n, "label": label,
+                                  "command": [os.path.relpath(c, BASE) if os.path.isabs(c) and c != PYTHON else c for c in cmd],
+                                  "returncode": proc.returncode,
+                                  "seconds": round(elapsed, 1)})
+        write_manifest(manifest)
     if proc.returncode != 0:
         log(f"\n[ERROR] Step {n} ({label}) failed  rc={proc.returncode}  ({elapsed:.0f}s)")
         log(f"  Fix the error above, then resume with:  python esg_project/run_all.py --start_from {n}")
         sys.exit(1)
     log(f"\n  [OK] Step {n}  ({elapsed:.0f}s)")
+
+
+# ---------------------------------------------------------------------------
+# Run manifest: what code, data and settings produced the outputs
+# ---------------------------------------------------------------------------
+
+MANIFEST_PATH = os.path.join(OUT, "run_manifest.json")
+DATA_FILES = ["data/merged_dataset.csv", "data/esg_scores.csv", "selected_lambda.json"]
+PACKAGES   = ["numpy", "pandas", "torch", "scikit-learn", "yfinance", "matplotlib"]
+
+
+def _sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _git(*args):
+    try:
+        return subprocess.run(["git", *args], cwd=BASE, capture_output=True,
+                              text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def _data_checksums():
+    out = {}
+    for rel in DATA_FILES:
+        path = os.path.join(BASE, rel)
+        out[rel] = ({"sha256": _sha256(path), "bytes": os.path.getsize(path)}
+                    if os.path.exists(path) else None)
+    return out
+
+
+def _package_versions():
+    out = {}
+    for name in PACKAGES:
+        try:
+            out[name] = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            out[name] = None
+    return out
+
+
+def write_manifest(manifest):
+    """Rewrite the manifest; called at the start and after every step, so an
+    interrupted run still records what it did."""
+    manifest["data_files"] = _data_checksums()   # data can change during a run
+    with open(MANIFEST_PATH, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2)
+
+
+def new_manifest(start_from):
+    status = _git("status", "--porcelain")
+    return {
+        "started": time.strftime("%Y-%m-%d %H:%M:%S %z"),
+        "finished": None,
+        "start_from": start_from,
+        "git": {
+            "commit": _git("rev-parse", "HEAD"),
+            "branch": _git("rev-parse", "--abbrev-ref", "HEAD"),
+            "describe": _git("describe", "--tags", "--always", "--dirty"),
+            "uncommitted_changes": bool(status) if status is not None else None,
+        },
+        "python": sys.version.split()[0],
+        "platform": platform.platform(),
+        "packages": _package_versions(),
+        "config": {"tickers": ALL9, "seeds": SEEDS,
+                   "outputs": os.path.relpath(OUT, BASE),
+                   "figures": os.path.relpath(FIG, BASE),
+                   "log": os.path.relpath(LOG_PATH, BASE)},
+        "steps": [],
+    }
 
 
 def _check_lambda_json():
@@ -181,6 +265,9 @@ if __name__ == "__main__":
     log(f"  started : {time.strftime('%Y-%m-%d %H:%M:%S')}")
     log(f"  outputs -> {OUT}\n  figures -> {FIG}\n  log     -> {LOG_PATH}")
     keep_awake()
+    manifest = new_manifest(start_from)
+    write_manifest(manifest)
+    log(f"  manifest -> {MANIFEST_PATH}  (commit {manifest['git']['describe']})")
 
     # Fresh run: delete any stale lambda file so step 3 always produces a new one.
     # Resumed run past step 3: keep it, the earlier step 3 already wrote it.
@@ -203,7 +290,10 @@ if __name__ == "__main__":
         if step_idx >= 3:
             _check_lambda_json()
 
-        run_step(step_idx + 1, label, cmd)
+        run_step(step_idx + 1, label, cmd, manifest)
+
+    manifest["finished"] = time.strftime("%Y-%m-%d %H:%M:%S %z")
+    write_manifest(manifest)
 
     log(f"\n{'='*60}")
     log(f"  Pipeline complete!   total: {(time.time() - wall_start)/60:.1f} min")
