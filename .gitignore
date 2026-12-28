@@ -38,12 +38,17 @@
 !/src/make_lncs_figures.py
 !/src/make_lncs_paper_figures.py
 !/src/make_lncs_appendix_tables.py
+!/src/reproduce_pilot.py
 
 !/outputs_v5/
 /outputs_v5/*.log
 /outputs_v5/*.txt
 
 !/figures_v5_lncs/
+
+# Task 1 pilot reproduction results (reproduce_pilot.py)
+!/outputs_repro_pilot/
+/outputs_repro_pilot/*.log
 
 !/lncs_paper/
 /lncs_paper/*.log
