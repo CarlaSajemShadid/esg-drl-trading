@@ -2,8 +2,8 @@
 
 
 """
-prepare_data.py - builds merged_dataset.csv
-Falls back to synthetic GBM data if yfinance is unavailable.
+prepare_data.py - builds merged_dataset.csv from real Yahoo Finance data.
+Stops with an error if the real data cannot be downloaded in full.
 """
 
 import argparse, os, sys
@@ -19,61 +19,55 @@ OUT_PATH   = os.path.join(DATA_DIR, "merged_dataset.csv")
 
 FEATURE_COLS = ["daily_return_lag1","volatility_lag1","volume_zscore_lag1","momentum_5_lag1","momentum_20_lag1","esg_score"]
 
-TICKER_PARAMS = {
-    "AAPL": {"mu": 0.25, "sigma": 0.28},
-    "MSFT": {"mu": 0.30, "sigma": 0.25},
-    "NVDA": {"mu": 0.50, "sigma": 0.55},
-    "JPM":  {"mu": 0.18, "sigma": 0.30},
-    "XOM":  {"mu": 0.12, "sigma": 0.32},
-    "CVX":  {"mu": 0.13, "sigma": 0.30},
-    "COP":  {"mu": 0.15, "sigma": 0.33},
-    "MPC":  {"mu": 0.14, "sigma": 0.35},
-    "VLO":  {"mu": 0.13, "sigma": 0.34},
-}
+class RealDataError(RuntimeError):
+    """Raised when real market data cannot be loaded in full."""
 
-def try_download_real():
+def download_real():
+    # yfinance connects to Yahoo Finance over the internet and downloads
+    # real historical stock data (closing price + volume) for all 9 tickers.
+    # There is no fallback: if anything is missing, stop with a clear error
+    # so that no experiment can ever run on incomplete or fake data.
     try:
-        # yfinance connects to Yahoo Finance over the internet and downloads
-        # real historical stock data (closing price + volume) for all 5 tickers.
-        # This is where the real market data enters the project.
-
         import yfinance as yf
-        raw = yf.download(TICKERS, start=START_DATE, end=END_DATE, auto_adjust=True, progress=False)
-        close  = raw["Close"].stack(future_stack=True).rename("close")
-        volume = raw["Volume"].stack(future_stack=True).rename("volume")
-        df = pd.concat([close, volume], axis=1).reset_index()
-        df.columns = ["date","ticker","close","volume"]
-        if df.empty:
-            return None
-        df["date"] = pd.to_datetime(df["date"])
-        # Fall back to synthetic if any ticker is missing
-        missing = set(TICKERS) - set(df["ticker"].unique())
-        if missing:
-            print(f"  Missing tickers {missing}. Falling back to synthetic data.")
-            return None
-        print(f"  Downloaded {len(df)} real rows.")
-        return df
-    except Exception as e:
-        print(f"  yfinance unavailable ({e}). Using synthetic data.")
-        return None
+    except ImportError as e:
+        raise RealDataError(
+            "yfinance is not installed. Run: pip install -r requirements.txt"
+        ) from e
 
-def generate_synthetic():
-    # Backup plan: if Yahoo Finance is unavailable, this generates realistic
-    # fake stock data using a mathematical model (Geometric Brownian Motion).
-    # The AI can still train on this if the internet download fails.
-    np.random.seed(42)
-    biz_days = pd.bdate_range(START_DATE, END_DATE)
-    dt = 1/252
-    rows = []
-    for ticker, p in TICKER_PARAMS.items():
-        mu, sigma = p["mu"], p["sigma"]
-        S = 100.0
-        for d in biz_days:
-            ret = (mu - 0.5*sigma**2)*dt + sigma*np.sqrt(dt)*np.random.randn()
-            S  *= np.exp(ret)
-            rows.append({"date":d,"ticker":ticker,"close":S,"volume":np.random.lognormal(16,0.4)})
-    df = pd.DataFrame(rows)
-    print(f"  Generated {len(df)} synthetic rows.")
+    try:
+        raw = yf.download(TICKERS, start=START_DATE, end=END_DATE,
+                          auto_adjust=True, progress=False)
+    except Exception as e:
+        raise RealDataError(
+            f"Downloading prices from Yahoo Finance failed ({e}). "
+            "Check your internet connection and try again."
+        ) from e
+
+    if raw is None or raw.empty:
+        raise RealDataError("Yahoo Finance returned no data. Try again later.")
+
+    close  = raw["Close"].stack(future_stack=True).rename("close")
+    volume = raw["Volume"].stack(future_stack=True).rename("volume")
+    df = pd.concat([close, volume], axis=1).reset_index()
+    df.columns = ["date","ticker","close","volume"]
+    df["date"] = pd.to_datetime(df["date"])
+    df = df.dropna(subset=["close"])
+
+    missing = sorted(set(TICKERS) - set(df["ticker"].unique()))
+    if missing:
+        raise RealDataError(f"No price data downloaded for: {', '.join(missing)}")
+
+    # Catch partial downloads: every ticker must cover the whole period.
+    span = df.groupby("ticker")["date"].agg(["min", "max"])
+    late  = span[span["min"] > pd.Timestamp(START_DATE) + pd.Timedelta(days=10)]
+    early = span[span["max"] < pd.Timestamp(END_DATE)   - pd.Timedelta(days=10)]
+    if not late.empty or not early.empty:
+        bad = sorted(set(late.index) | set(early.index))
+        raise RealDataError(
+            f"Incomplete price history for: {', '.join(bad)}\n{span.loc[bad]}"
+        )
+
+    print(f"  Downloaded {len(df)} real rows.")
     return df
 
 def build_features(df):
@@ -123,9 +117,11 @@ def clean_and_save(df, out_path):
 
 if __name__ == "__main__":
     os.makedirs(DATA_DIR, exist_ok=True)
-    prices = try_download_real()
-    if prices is None:
-        prices = generate_synthetic()
+    try:
+        prices = download_real()
+    except RealDataError as e:
+        sys.exit(f"ERROR: could not load real market data.\n{e}\n"
+                 f"{OUT_PATH} was NOT changed.")
     prices = build_features(prices)
     prices = merge_esg(prices, ESG_PATH)
     df     = clean_and_save(prices, OUT_PATH)
@@ -140,7 +136,8 @@ if __name__ == "__main__":
 #
 # Steps it runs:
 #   1. Downloads real daily stock prices from Yahoo Finance (yfinance).
-#      Falls back to synthetic GBM data if the internet is unavailable.
+#      Stops with an error if the download fails or is incomplete
+#      (there is no synthetic-data fallback).
 #   2. Calculates six financial features per ticker per day:
 #      daily_return, volatility, volume_zscore, momentum_5, momentum_20.
 #   3. Merges annual ESG scores from data/esg_scores.csv onto each trading day
