@@ -91,10 +91,24 @@ def build_features(df):
         out.append(grp)
     return pd.concat(out, ignore_index=True)
 
-def merge_esg(df, esg_path):
+def merge_esg(df, esg_path, legacy_backfill=False):
     # ESG scores are imported from the local file data/esg_scores.csv.
     # This file was included in your project and contains one ESG score
     # per company per year. It gets merged onto every trading day.
+    #
+    # Each trading day gets the most recent score dated ON OR BEFORE that
+    # day (merge_asof, direction="backward"), so no day ever sees a score
+    # from the future. A score is treated as available from its row date
+    # (Dec 31 of the rating year); real ratings are published later, so
+    # this is optimistic, and a publication-date lag is still to be added.
+    #
+    # Days before a ticker's first score have no ESG value and are dropped
+    # by clean_and_save. With the current file (first scores dated
+    # 2020-12-31) that removes Feb-Dec 2020.
+    #
+    # legacy_backfill=True restores the old behaviour, which back-filled the
+    # FIRST score onto the earlier days (all of 2020 used the 2020-12-31
+    # score, a look-ahead). Use it only to reproduce the v1.0 results.
     esg = pd.read_csv(esg_path, parse_dates=["date"])
     # Normalize datetime precision so merge_asof keys match
     df["date"]  = df["date"].astype("datetime64[us]")
@@ -106,7 +120,15 @@ def merge_esg(df, esg_path):
         merged = pd.merge_asof(grp, esg_t[["date","esg_score"]], on="date", direction="backward")
         out.append(merged)
     result = pd.concat(out, ignore_index=True)
-    result["esg_score"] = result.groupby("ticker")["esg_score"].ffill().bfill()
+    result["esg_score"] = result.groupby("ticker")["esg_score"].ffill()
+    n_missing = int(result["esg_score"].isna().sum())
+    if legacy_backfill:
+        result["esg_score"] = result.groupby("ticker")["esg_score"].bfill()
+        print(f"  LEGACY: back-filled future ESG scores onto {n_missing} rows "
+              "(look-ahead; for reproducing v1.0 only).")
+    elif n_missing:
+        print(f"  {n_missing} rows fall before their ticker's first ESG score; "
+              "they have no ESG value and will be dropped.")
     return result
 
 def clean_and_save(df, out_path):
@@ -116,6 +138,12 @@ def clean_and_save(df, out_path):
     return df
 
 if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--legacy-esg-backfill", action="store_true",
+                    help="back-fill each ticker's first ESG score onto earlier "
+                         "days, as v1.0 did (look-ahead; only for reproducing "
+                         "the v1.0 results)")
+    args = ap.parse_args()
     os.makedirs(DATA_DIR, exist_ok=True)
     try:
         prices = download_real()
@@ -123,7 +151,7 @@ if __name__ == "__main__":
         sys.exit(f"ERROR: could not load real market data.\n{e}\n"
                  f"{OUT_PATH} was NOT changed.")
     prices = build_features(prices)
-    prices = merge_esg(prices, ESG_PATH)
+    prices = merge_esg(prices, ESG_PATH, legacy_backfill=args.legacy_esg_backfill)
     df     = clean_and_save(prices, OUT_PATH)
     print("\nSample:")
     print(df[["date","ticker"]+FEATURE_COLS].head(6).to_string(index=False))
