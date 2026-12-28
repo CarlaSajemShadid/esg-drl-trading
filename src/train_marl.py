@@ -199,9 +199,17 @@ def main():
         all_seed_metrics.append(seed_row)
 
     # ---- Summary across seeds ----
+    # One row per seed. Update the rows for the seeds run now and keep rows
+    # for other seeds, so running seeds as separate jobs doesn't erase them.
     summary_csv = os.path.join(OUT_DIR, "marl_summary.csv")
-    pd.DataFrame(all_seed_metrics).to_csv(summary_csv, index=False)
-    print(f"\nSummary saved -> {summary_csv}")
+    summary = pd.DataFrame(all_seed_metrics)
+    if os.path.exists(summary_csv):
+        old = pd.read_csv(summary_csv)
+        old = old[~old["seed"].isin(summary["seed"])]
+        summary = pd.concat([old, summary], ignore_index=True)
+    summary = summary.sort_values("seed").reset_index(drop=True)
+    summary.to_csv(summary_csv, index=False)
+    print(f"\nSummary saved -> {summary_csv}  (seeds: {summary['seed'].tolist()})")
 
     # Aggregate training curve (last seed only)
     agg = [sum(ep_rewards_all[t][ep] for t in tickers) for ep in range(args.episodes)]
@@ -250,5 +258,5 @@ if __name__ == "__main__":
 #   outputs/dqn_marl_{TICKER}_seed{N}.pt     -- model weights
 #   outputs/marl_eval_{TICKER}_seed{N}.csv   -- per-step eval log
 #   outputs/multi_eval_seed{N}.csv           -- combined eval log
-#   outputs/marl_summary.csv                 -- seed summary
+#   outputs/marl_summary.csv                 -- one row per seed (updated, not overwritten)
 # =============================================================================
