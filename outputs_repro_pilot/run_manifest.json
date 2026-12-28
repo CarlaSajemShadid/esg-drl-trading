@@ -1,0 +1,87 @@
+{
+  "started": "2026-12-28 11:52:09 -0600",
+  "finished": "2026-12-28 12:35:46 -0600",
+  "start_from": 1,
+  "git": {
+    "commit": "6ec1e4631c8cce7fce4cf9730b86790a7d780245",
+    "branch": "data-integrity",
+    "describe": "v1.0-nov27-paper-7-g6ec1e46",
+    "uncommitted_changes": false
+  },
+  "python": "3.13.3",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "numpy": "2.4.6",
+    "pandas": "3.0.3",
+    "torch": "2.12.0",
+    "scikit-learn": "1.8.0",
+    "yfinance": "1.3.0",
+    "matplotlib": "3.10.9"
+  },
+  "config": {
+    "tickers": [
+      "AAPL",
+      "JPM",
+      "XOM"
+    ],
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "episodes": 100,
+    "saved_results": "outputs_v5",
+    "outputs": "outputs_repro_pilot",
+    "figures": "figures_repro_pilot"
+  },
+  "steps": [
+    {
+      "ticker": "AAPL",
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "episodes": 100,
+      "returncode": 0,
+      "seconds": 914.7
+    },
+    {
+      "ticker": "JPM",
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "episodes": 100,
+      "returncode": 0,
+      "seconds": 859.6
+    },
+    {
+      "ticker": "XOM",
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "episodes": 100,
+      "returncode": 0,
+      "seconds": 842.0
+    }
+  ],
+  "purpose": "Task 1 pilot reproduction of v1.0 single-agent results",
+  "data_files": {
+    "data/merged_dataset.csv": {
+      "sha256": "81c0d0605cd14f5ef16a36ef41097a774628455e634656dfe1e1aff39c74e292",
+      "bytes": 2832067
+    },
+    "data/esg_scores.csv": {
+      "sha256": "e71168630407849a7a3b86f4eafdd396cccacb01c3054502440bbb9eda7cb7ec",
+      "bytes": 754
+    },
+    "selected_lambda.json": {
+      "sha256": "b41dbe4d32fefb51da6148b6973854c17de9c611bcc6088a762f0bb2d4878e7f",
+      "bytes": 22
+    }
+  }
+}
