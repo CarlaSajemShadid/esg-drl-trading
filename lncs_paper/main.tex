@@ -72,7 +72,9 @@ is equal or better on four of five oil stocks. MARL at β = 0.05 loses on every 
 on any technology or finance stock in 2024, and their few wins come on falling oil and
 refining stocks, mostly by losing less. A β ablation shows the crowding penalty does not
 teach agents to spread out their trades. We also describe a look-ahead leak found in an
-earlier version of the pipeline and how it was fixed.
+earlier version of the pipeline and how it was fixed. All results reported here are from
+the November 2026 version of the experiments (v1.0). Two data-timing problems found since
+then are described in Section~3, and the experiments are being rerun.
 
 \keywords{Deep reinforcement learning \and ESG investing \and Multi-agent reinforcement learning \and Algorithmic trading}
 \end{abstract}
@@ -343,9 +345,22 @@ compared on cumulative return and maximum drawdown.
 \runin{Look-ahead leak and fix.}
 An earlier version of the pipeline let the agent see the day's
 return before deciding whether to invest, which made the earlier DQN results too good.
-The state now uses only information available before each decision, leak checks pass, and
-every experiment in this paper was rerun on the corrected pipeline. The corrected results
+The lagged market features now use only information from before each decision, and every
+experiment in this paper was rerun after that fix, in November 2026 (v1.0). The rerun results
 differ substantially from the earlier ones, and they are reported as they came out.
+
+\runin{Problems found after the November 2026 runs.}
+A later audit found two more timing problems, which affect all results in this paper:
+\begin{itemize}
+  \item \textbf{ESG scores used too early.} Every trading day in 2020 used the score dated
+        December 31, 2020, which was not yet available on those days.
+  \item \textbf{Trade timing.} The agent decides using the previous day's close, and the reward
+        assumes the trade is made at that same close. In practice the order could only be
+        filled later.
+\end{itemize}
+Both are corrected in the current code: a score is used only after its date, which removes
+2020 from training, and trades are filled at the next day's open. The results below have not
+yet been updated.
 
 \runin{Other corrections to earlier versions.}
 Checking the pipeline also turned up these
@@ -374,7 +389,11 @@ architecture figure. The author reviewed all code, checked every reported number
 against the saved result files, and takes full responsibility for the content of this paper.
 
 % ===========================================================================
-\section{Results}
+\section{Results (November 2026 Version)}
+
+These are past results, from the v1.0 experiments completed in November 2026. They were
+produced before the ESG-score and trade-timing corrections described in Section~3 and will
+be replaced when the experiments are rerun.
 
 Four experiments test the framework. The single-agent vs MARL comparison measures
 what a shared market with a crowding penalty does to reward. The sector comparison
@@ -793,6 +812,8 @@ a rising year.
 
 \runin{Limitations.}
 \begin{itemize}
+  \item \textbf{Data timing.} The results predate the ESG-score and trade-timing corrections in
+        Section~3, so they may change when the experiments are rerun.
   \item \textbf{Few seeds.} Main results use 3 seeds with high variance (single-agent NVDA
         cumulative return ranges from 0.50 to 1.55), and no significance tests were run.
   \item \textbf{Single-seed ablations.} The λ ablation used 1 seed and 50 episodes, and the β ablation
@@ -815,6 +836,8 @@ a rising year.
 
 % ===========================================================================
 \section{Conclusion}
+
+These conclusions rest on the November 2026 results and will be checked against the rerun.
 
 A volatility-scaled ESG penalty at λ = 0.05 improves a DQN trader's risk-adjusted return
 and lets it beat a random forest on technology stocks, while a crowding penalty for
