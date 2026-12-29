@@ -279,11 +279,12 @@ remaining 99 episodes run at ε = 0.05, so almost all exploration happens in epi
         $a_t \leftarrow \arg\max_a Q(s_t, a)$\;
       }
       $r_t \leftarrow a_t \cdot \bigl(R_t - \lambda\,(1 - \mathrm{ESG}_i)\,\sigma_i\bigr)$\;
-      observe $s_{t+1}$; \ store $(s_t, a_t, r_t, s_{t+1})$ in $D$\;
+      $d_t \leftarrow 1$ if $t = T$ (last training day), otherwise $d_t \leftarrow 0$\;
+      observe $s_{t+1}$ (a zero vector if $d_t = 1$); \ store $(s_t, a_t, r_t, s_{t+1}, d_t)$ in $D$\;
       \If{$|D| \geq 64$}{
         sample batch $B$ of 64 transitions from $D$\;
-        \ForEach{$(s, a, r, s')$ in $B$}{
-          $y \leftarrow r + \gamma \max_{a'} \hat{Q}(s', a')$\;
+        \ForEach{$(s, a, r, s', d)$ in $B$}{
+          $y \leftarrow r + \gamma\,(1 - d) \max_{a'} \hat{Q}(s', a')$ \tcp*{last day: $y = r$}
         }
         $\theta \leftarrow \theta -$ Adam step on mean $\bigl(Q(s, a) - y\bigr)^2$\;
         $k \leftarrow k + 1$; \ $\varepsilon \leftarrow \max(0.05,\ 0.995\,\varepsilon)$\;
@@ -294,6 +295,11 @@ remaining 99 episodes run at ε = 0.05, so almost all exploration happens in epi
   \KwRet{$Q$} \tcp*{evaluated greedily ($\varepsilon = 0$) on 2023 and 2024}
 \end{algorithm}
 
+An episode ends on the last training day, $t = T$, so there is no next day to earn from.
+The flag $d$ marks this transition: when $d = 1$ the factor $(1 - d)$ removes the
+next-state term and the target is that day's reward alone, $y = r$. On every other day
+$d = 0$ and the target includes the discounted value of the next state.
+
 \begin{algorithm}[!htbp]
   \caption{MARL step on day $t$ (agents $j = 1..9$, run inside Algorithm~\ref{alg:dqn})}
   \label{alg:marl}
@@ -303,12 +309,13 @@ remaining 99 episodes run at ε = 0.05, so almost all exploration happens in epi
   \ForEach{agent $j$}{
     $n_t^j \leftarrow$ number of other agents with $a_t = 1$\;
     $r_t^j \leftarrow a_t^j \cdot \bigl(R_t^j - \lambda\,(1 - \mathrm{ESG}_j)\,\sigma_j - \beta\, n_t^j\,\sigma_j\bigr)$\;
-    store $(s_t^j, a_t^j, r_t^j, s_{t+1}^j)$ in $D_j$ and update $Q_j$\;
+    store $(s_t^j, a_t^j, r_t^j, s_{t+1}^j, d_t)$ in $D_j$ and update $Q_j$\;
   }
 \end{algorithm}
 
 All agents choose their actions before the crowding count is made, so no agent sees the
-others' choices when it decides.
+others' choices when it decides. All agents reach the last training day together, so they
+share the flag $d_t$ from Algorithm~\ref{alg:dqn}.
 
 \runin{Ablations.}
 λ ∈ \{0, 0.05, 0.1, 0.25, 0.5, 1, 2\} for the single-agent DQN on all nine stocks,
