@@ -17,7 +17,7 @@ The paper reports the **v1.0** results (tag `v1.0-nov27-paper`). This branch, `d
 | λ selection on 2023 | Seed 42 | Mean of seeds 42, 43, 44 |
 | Dataset | `data/merged_dataset.csv` | `data/merged_dataset_v6.csv` |
 | λ file | `selected_lambda.json` | `selected_lambda_v6.json` |
-| Results | `outputs_v5/`, `figures_v5_lncs/` | `outputs_v6/`, `figures_v6/` (nine-stock and MARL retraining not run yet) |
+| Results | `outputs_v5/`, `figures_v5_lncs/` | `outputs_pilot_v6/` (three-stock pilot, done) and `outputs_v6/`, `figures_v6/` (λ selection only; nine-stock and MARL retraining not run yet) |
 
 Numbers in the paper should not be compared directly with v6 numbers: the trade timing and the training period both differ.
 
@@ -35,6 +35,7 @@ Numbers in the paper should not be compared directly with v6 numbers: the trade 
 | `selected_lambda.json` | v1.0 λ, chosen on the 2023 validation year (0.05) |
 | `tests/` | Hand-calculated checks of rewards, the last trading day, metrics, and the leak checks |
 | `outputs_repro_pilot/` | Reproduction of the v1.0 single-agent results (AAPL, JPM, XOM) |
+| `outputs_pilot_v6/` | Pilot on the corrected data: findings (`README.md`), tables, daily decisions, figures |
 | `outputs_v5/` | v1.0 results reported in the paper: per-day evaluation logs, metrics, trained models (`.pt`) |
 | `figures_v5_lncs/` | v1.0 figures (PDF and PNG) |
 | `lncs_paper/` | LaTeX source of the paper (Springer LNCS format) |

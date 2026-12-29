@@ -1,0 +1,197 @@
+{
+  "started": "2026-12-28 18:14:26 -0600",
+  "finished": "2026-12-28 18:59:16 -0600",
+  "start_from": 1,
+  "git": {
+    "commit": "3407ce292f205b87e61a9b3ad8e54be1712c46a5",
+    "branch": "data-integrity",
+    "describe": "v1.0-nov27-paper-12-g3407ce2",
+    "uncommitted_changes": true
+  },
+  "python": "3.13.3",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "numpy": "2.4.6",
+    "pandas": "3.0.3",
+    "torch": "2.12.0",
+    "scikit-learn": "1.8.0",
+    "yfinance": "1.3.0",
+    "matplotlib": "3.10.9"
+  },
+  "config": {
+    "tickers": [
+      "AAPL",
+      "JPM",
+      "XOM"
+    ],
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "episodes": 100,
+    "lambda": 1.0,
+    "conditions": {
+      "dqn_g99": {
+        "method": "dqn",
+        "gamma": 0.99,
+        "use_lambda": true,
+        "esg": "original",
+        "esg_in_state": true
+      },
+      "dqn_g50": {
+        "method": "dqn",
+        "gamma": 0.5,
+        "use_lambda": true,
+        "esg": "original",
+        "esg_in_state": true
+      },
+      "dqn_g0": {
+        "method": "dqn",
+        "gamma": 0.0,
+        "use_lambda": true,
+        "esg": "original",
+        "esg_in_state": true
+      },
+      "bandit": {
+        "method": "bandit",
+        "gamma": null,
+        "use_lambda": true,
+        "esg": "original",
+        "esg_in_state": true
+      },
+      "ridge": {
+        "method": "ridge",
+        "gamma": null,
+        "use_lambda": true,
+        "esg": "original",
+        "esg_in_state": true
+      },
+      "mlp_reg": {
+        "method": "mlp",
+        "gamma": null,
+        "use_lambda": true,
+        "esg": "original",
+        "esg_in_state": true
+      },
+      "E0_lam0": {
+        "method": "dqn",
+        "gamma": 0.99,
+        "use_lambda": false,
+        "esg": "original",
+        "esg_in_state": true
+      },
+      "E2_const": {
+        "method": "dqn",
+        "gamma": 0.99,
+        "use_lambda": true,
+        "esg": "const",
+        "esg_in_state": true
+      },
+      "E2b_matched": {
+        "method": "dqn",
+        "gamma": 0.99,
+        "use_lambda": true,
+        "esg": "matched",
+        "esg_in_state": true
+      },
+      "E3_perm1": {
+        "method": "dqn",
+        "gamma": 0.99,
+        "use_lambda": true,
+        "esg": "perm1",
+        "esg_in_state": true
+      },
+      "E3_perm2": {
+        "method": "dqn",
+        "gamma": 0.99,
+        "use_lambda": true,
+        "esg": "perm2",
+        "esg_in_state": true
+      },
+      "E3_perm3": {
+        "method": "dqn",
+        "gamma": 0.99,
+        "use_lambda": true,
+        "esg": "perm3",
+        "esg_in_state": true
+      },
+      "E4_reversed": {
+        "method": "dqn",
+        "gamma": 0.99,
+        "use_lambda": true,
+        "esg": "reversed",
+        "esg_in_state": true
+      },
+      "M0_no_esg": {
+        "method": "dqn",
+        "gamma": 0.99,
+        "use_lambda": false,
+        "esg": "original",
+        "esg_in_state": false
+      },
+      "M2_reward_only": {
+        "method": "dqn",
+        "gamma": 0.99,
+        "use_lambda": true,
+        "esg": "original",
+        "esg_in_state": false
+      }
+    },
+    "permutations": {
+      "perm1": {
+        "AAPL": "CVX",
+        "COP": "JPM",
+        "CVX": "VLO",
+        "JPM": "COP",
+        "MPC": "AAPL",
+        "MSFT": "NVDA",
+        "NVDA": "XOM",
+        "VLO": "MPC",
+        "XOM": "MSFT"
+      },
+      "perm2": {
+        "AAPL": "VLO",
+        "COP": "XOM",
+        "CVX": "NVDA",
+        "JPM": "CVX",
+        "MPC": "COP",
+        "MSFT": "MPC",
+        "NVDA": "MSFT",
+        "VLO": "JPM",
+        "XOM": "AAPL"
+      },
+      "perm3": {
+        "AAPL": "JPM",
+        "COP": "CVX",
+        "CVX": "AAPL",
+        "JPM": "MPC",
+        "MPC": "MSFT",
+        "MSFT": "XOM",
+        "NVDA": "COP",
+        "VLO": "NVDA",
+        "XOM": "VLO"
+      }
+    }
+  },
+  "steps": [],
+  "data_files": {
+    "data/merged_dataset_v6.csv": {
+      "sha256": "96eb3dc529397e31f43902faba1246a939c06480e8a29078c817f42c03c4141e",
+      "bytes": 2654192
+    },
+    "data/prices_raw_v6.csv": {
+      "sha256": "85bac03282e915103b5700af29b9de68b4401529f49c142b52121d6a237ca87a",
+      "bytes": 692221
+    },
+    "data/esg_scores.csv": {
+      "sha256": "e71168630407849a7a3b86f4eafdd396cccacb01c3054502440bbb9eda7cb7ec",
+      "bytes": 754
+    },
+    "selected_lambda_v6.json": {
+      "sha256": "7f2682c3f62b589ca75ea4e56872ad12ff4f88872c669afe860dc8adbc1fc93c",
+      "bytes": 21
+    }
+  },
+  "seconds": 2688.6
+}

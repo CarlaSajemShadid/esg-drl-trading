@@ -158,7 +158,7 @@ def run_step(n, label, cmd, manifest=None, tag=""):
     elapsed = time.time() - t0
     if manifest is not None:
         manifest["steps"].append({"n": n, "label": label,
-                                  "command": [os.path.relpath(c, BASE) if os.path.isabs(c) and c != PYTHON else c for c in cmd],
+                                  "command": ["python" if c == PYTHON else os.path.relpath(c, BASE) if os.path.isabs(c) else c for c in cmd],
                                   "returncode": proc.returncode,
                                   "seconds": round(elapsed, 1)})
         write_manifest(manifest)
